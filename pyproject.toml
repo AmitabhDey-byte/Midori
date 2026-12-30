@@ -11,3 +11,9 @@ dependencies = [
     "numpy>=2.5.4",
     "stable-baselines3>=2.9,<3",
 ]
+
+[project.optional-dependencies]
+perception = [
+    "sounddevice>=0.5,<1",
+    "transformers==4.57.6",
+]
