@@ -1,0 +1,22 @@
+{
+  "skill": "navigation",
+  "checkpoint": "training\\goal_nav_ppo_longrange\\best\\best_model.zip",
+  "output": "training\\refinement_20261128\\navigation",
+  "timesteps": 60000,
+  "height": 0.03,
+  "eval_freq": 10000,
+  "eval_episodes": 6,
+  "test_episodes": 20,
+  "seed": 81,
+  "eval_only": false,
+  "reward_version": "stable_completion_v1",
+  "checkpoint_sha256": "208339b96f791ddba9524e1d424827a61e83e735347f0e32e07dd46845a3eed7",
+  "initial_decisions": 360000,
+  "observation_size": 59,
+  "mujoco/refinement_envs.py_sha256": "6e7caf4c7617aa0efd1f0c6088505d68f8c525b592846f7dc8f9ed506deddcdc",
+  "mujoco/skill_envs.py_sha256": "af35cd8c226ff5fdaeae74340ce43d14342762c32db343847a5d30d1c428a438",
+  "mujoco/gait.py_sha256": "c68e7a2c36eaf6a2f14797b1840c840826064a4f7c60b688b4d4058040367b51",
+  "mujoco/goal_navigation_env.py_sha256": "881fb8d1bca81d0f8f7fc6ee980c0b667f297406bcc1b8424b7ec2b673abb36c",
+  "mujoco/hello.xml_sha256": "2b68d9d9ea2d78840503d008ff35f62a6190f1e6a6b325eb930fbe0824ba75de",
+  "training/refine_ppo.py_sha256": "6a679a368080fbcaba068a42dce2ddbc3c56155b1cc5aed89fa77c98ea9bfe6a"
+}

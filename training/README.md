@@ -1,5 +1,271 @@
 # Midori locomotion training
 
+## Low-barrier recovery benchmark
+
+A quadruped can get both front feet stuck at a barrier before the existing
+rear-leg recovery has a chance to work. Set `front_recovery=True` on
+`MidoriTerrainEnv(course=True, max_obstacle_height_m=0.025)` to try a
+2.4-second high-step crawl after six seconds without 2 cm of new forward
+progress. It starts only near a barrier up to 2.5 cm high, with the chassis
+upright, facing forward and away from the corridor edges. It makes at most
+three attempts per barrier. The default stays off for historical comparisons.
+
+I ran the same deterministic course checkpoint with and without this controller
+on each seed. The timed runs include failures. The checkpoint, physics,
+completion rules and timeout budget are the same within each pair.
+
+| Seeds and per-episode data | Original | Recovery | Mean seconds before / after |
+| --- | ---: | ---: | ---: |
+| [52000–52019](recovery_evaluation.json) | 18/20 | 20/20 | 70.53 / 66.98 |
+| [92000–92019](recovery_generalization.json) | 14/20 | 19/20 | 89.40 / 73.94 |
+| [93000–93019](recovery_holdout.json) | 12/20 | 18/20 | 96.07 / 77.08 |
+
+The first two sets were used to compare stall thresholds. The third set was
+run after selecting six seconds. Across all 60 simulated courses, recovery
+resolved 15 failures and introduced two timeouts on seeds 92000 and 93000.
+Neither controller fell. The three remaining failures with recovery were
+timeouts. These measurements use the 1.5–2.5 cm curriculum and simulator
+state. They do not measure camera or physical robot performance.
+
+Reproduce a row with a new output filename and its first seed.
+
+```powershell
+uv run --locked python training/benchmark_recovery.py --seed 93000 --episodes 20 --output mujoco/logs/recovery_93000.json
+```
+
+## Randomized terrain curriculum
+
+`mujoco/terrain_env.py` builds an extended course from the original MJCF in a
+temporary file; the original arena and robot XML remain unchanged. The generated
+model uses the original gravity, actuators, meshes and collision physics.
+
+The `terrain` task has one obstacle with variable approach distance, height and
+width. The `course` task samples one, two or three barriers with probabilities
+25%, 40% and 35%, respectively. This retains simpler cases during harder training.
+The first obstacle is 0.40–0.62 m along world X; subsequent spacing is 0.75–1.05 m.
+Single-obstacle widths are 3–6 cm; course widths are 3–7 cm. Heights range from
+1.5 cm to `--height`. Floor and obstacle sliding-friction coefficients are scaled
+together by 0.75–1.20 per episode. Start X/Y vary by up to 4/2.5 cm and initial
+heading by up to one degree. The lateral boundary remains +/-50 cm, inside the
+barriers' width, preventing success by walking around their ends.
+
+Each barrier requires the stable, grounded crossing checks described below.
+An intermediate crossing earns 12 and advances the active obstacle without
+resetting robot position, velocity, simulation time or gait. All obstacles remain
+in the physical scene. Only clearing the entire course counts as episode success
+and earns the final completion bonus of 40. Landing/progress rewards reset only
+when advancing to a new obstacle. Each obstacle has a 120-second timeout; the
+whole course allows 120 seconds times its obstacle count. The active target
+marker indicates the landing area after the current obstacle.
+
+The single-obstacle task retains four foot-clearance actions. The course task
+has twelve actions: four clearances each for forward, turn left and turn right.
+The learned policy can correct its heading between obstacles; a command switch
+costs 0.005. Both tasks use the existing gait and rear-leg recovery. They are
+not vision or arbitrary 12-joint policies.
+The 63 observations retain checkpoint compatibility and include current obstacle
+height and relative position, but not width, future barriers, friction or recovery
+timers. These are partially observed variations; stairs, ramps and mazes are
+not covered by this experiment.
+
+On transfer from four to twelve actions, actor/critic hidden weights and the
+value head are preserved. The four clearance output rows are copied into each
+command group; the two new turn groups start with a logit bias of -3. This
+preserves the old deterministic forward choice while allowing turn exploration.
+The expanded model starts with fresh optimizer state. A checkpoint already
+using twelve actions resumes normally. The runner rejects other action/observation
+shape mismatches. This does not alter the supervised 10M Transformer.
+
+`initialize_course_policy.py` provides a second initialization using both saved
+skills. It places the climbing and navigation actors side by side in a standard
+two-layer, 256-wide Tanh actor and preserves the climbing critic (128/128).
+For each command/clearance combination, the initial logit is the sum of the
+climbing clearance logit and navigation command logit. Navigation's forward,
+left and right outputs map to the three command groups; stop/backward outputs
+are excluded. This is equivalent to multiplying the two action distributions
+and renormalizing over the twelve allowed combinations. Equality of action
+probabilities and critic values is checked on twenty simulated observations.
+The resulting policy has 110,093 trainable parameters and uses ordinary SB3
+PPO layers, so playback does not require a custom network class. PPO can update
+all its weights jointly. The two source hashes and initialization metadata are
+saved alongside `steering_initial.zip`; its PPO continuation is in
+`steering_transfer/`. This initialization reuses learned steering, instead of
+relying entirely on exploration to discover the newly added turn actions.
+
+`course_low/` uses the same multi-obstacle task with a 2.5 cm height ceiling.
+This is a separate curriculum level, not evidence of solving the 4 cm course.
+Its validation/test seeds start at 32000/52000; the 4 cm experiments use
+31000/51000. Each level must be evaluated at its own height. The original
+single-obstacle regression uses a separate seed range starting at 61000.
+
+The first 60,160-decision terrain stage improved held-out single-obstacle
+completion from 10/20 to 11/20 under the wider randomization. Both its selected
+policy and the preceding climbing policy scored 16/20 on the separate original
+3 cm regression. The first 120,064-decision course experiment (`stage2`) failed
+to improve the starting policy's 2/20 held-out complete-course success rate;
+its selected checkpoint therefore remains the starting candidate. This run is
+retained as an unsuccessful experiment, not promoted as an improvement.
+
+The lower-height course run completed 60,160 additional decisions and selected
+its 30,000-decision checkpoint (185,000 in its inherited timestep counter).
+On twenty held-out courses with heights of 1.5–2.5 cm, the original climbing
+policy completed 8/20, the combined steering/climbing initialization completed
+10/20, and the selected PPO policy completed **18/20**, with no falls or corridor
+exits. Both remaining failures were timeouts before the first barrier. Mean
+episode duration, including failures, fell from 116.42 to 70.53 simulated
+seconds versus the combined initialization. The selected checkpoint scored
+9/10 on validation; the final checkpoint scored 8/10 and was not selected.
+
+The recommended checkpoint for this level is
+`terrain_curriculum_20261128/course_low/best_model.zip`. A rendered continuous
+three-barrier validation rollout (seed 32000) completed in 128.8 simulated
+seconds; its frames and metadata are `course_low/course_preview.png` and
+`course_low/preview.json`. This demonstration is a successful validation case;
+the held-out result includes all twenty test cases, including failures.
+
+The 4 cm steering-transfer run completed 120,064 additional decisions. Its
+selected policy completed 6/20 held-out courses versus 3/20 for its combined
+initialization, with no falls. This is an improvement but is not reliable
+completion of the taller course. Across all four training experiments,
+360,448 additional decisions were executed. Counts are summed across separate
+runs, not presented as a single policy's training history. Machine-readable
+aggregate results are in `terrain_curriculum_20261128/results.json`. Git contains
+selected checkpoints, per-episode comparisons, run manifests and validation
+records. Intermediate weights, local source snapshots and monitors stay in
+the original training directories.
+
+| Experiment | Additional decisions | Before / after held-out successes |
+| --- | ---: | ---: |
+| Randomized single obstacle, 1.5–3.5 cm | 60,160 | 10/20 → 11/20 |
+| Course with newly introduced steering, 1.5–4 cm | 120,064 | 2/20 → 2/20 |
+| Course initialized from both learned skills, 1.5–4 cm | 120,064 | 3/20 → 6/20 |
+| Lower course initialized from both skills, 1.5–2.5 cm | 60,160 | 10/20 → 18/20 |
+
+Before/after comparisons use identical held-out seeds within each row; the
+lower and taller rows represent different tasks and seed sets. These small
+simulation evaluations do not establish a universal success rate. Advance the
+recommended lower-course policy to an intermediate 3 cm curriculum before
+expecting reliable 4 cm crossings. The earlier single-obstacle, waving and
+navigation checkpoints remain preserved.
+
+Training artifacts are under `terrain_curriculum_20261128/`. The `stage1` run
+continues the previous climbing checkpoint with a 3.5 cm height ceiling. The
+second stage uses `--skill course` with a 4 cm ceiling. Both retain the starting
+checkpoint as a candidate and select by validation success rate, then return.
+Validation/test seed ranges are explicitly separate; a saved `best_model.zip`
+can be an earlier training checkpoint when later updates regress.
+
+```powershell
+uv run python training/play_refined_ppo.py --skill course --model training/terrain_curriculum_20261128/course_low/best_model.zip --height 0.025 --seed 52000 --episodes 5
+uv run python training/play_refined_ppo.py --skill course --model training/terrain_curriculum_20261128/steering_transfer/best_model.zip --height 0.04 --seed 51000 --episodes 5
+uv run python training/test_terrain_env.py
+```
+
+To replay the three-barrier demonstration, use `--seed 32000 --obstacles 3
+--episodes 1` with the lower-course playback command. Omitting `--obstacles`
+retains the randomized one-to-three-barrier episode distribution used in testing.
+
+The first playback command is the lower curriculum level; the second is the
+harder 4 cm challenge. The 63-observation policy is partially observed because
+the gait phase, recovery state and barrier width are hidden. Raising the reward
+bonus or adding parameters alone does not address those limitations, and the
+policy still cannot directly choose new rear-foot placement or joint residuals.
+
+The tests verify that intermediate crossings cannot claim course success,
+transitions preserve physical state, seeds reproduce layouts and friction,
+extended X bounds still prohibit sideways escape, and individual barriers
+time out. Training/test metrics assess actual policy performance separately.
+
+## PPO refinement with stricter completion rules (28 November 2026)
+
+`refine_ppo.py` continues existing PPO checkpoints in `mujoco/refinement_envs.py`.
+The original environments remain available for historical playback. Use
+`play_refined_ppo.py` for these new runs; the ordinary players use older rewards
+and success criteria. Selected artifacts are under `refinement_20261128/`.
+
+The goal is to prevent reward exploitation: a high return must correspond to
+actual task completion. It is not sufficient to raise reward coefficients or
+count a foot moving briefly past an edge as a completed climb.
+
+* Climbing: forward progress earns `10 * new_maximum_x_progress`, bounded at
+  30 cm beyond the obstacle. Backtracking and revisiting an old X position earn
+  no additional progress reward. Each foot earns 0.5 once when it lands on the
+  floor beyond the obstacle. Costs are 0.02 per decision, 0.15 for chassis-obstacle
+  contact, 0.10 per new recovery attempt, 0.005 per clearance switch, a lateral
+  cost `0.03 * min(abs(y)/0.3, 2)`, and a tilt cost `0.08 * max(0, 0.9-upright)`.
+  Completion earns 40; fall, bounds or corridor exit costs 25; timeout costs 5.
+  Success requires all feet to have landed beyond the edge while remaining
+  beyond it, the chassis and upper/lower leg collision proxies to clear the
+  obstacle, at least two floor contacts, uprightness >= 0.85, angular speed
+  below 2.5 rad/s, and five consecutive stable decisions outside recovery.
+  The allowed lateral corridor is +/- 0.5 m. Friction varies +/- 10% and obstacle
+  width varies from 3 to 5 cm. The clearance policy still uses programmed gait
+  and rear-foot recovery; recovery timers are not included in its observation.
+* Waving: retains the tracking, support and smoothness reward, clips the knee
+  reference to the reachable action range, and replaces the old completion
+  bonus with +20 for a verified gesture or -10 at unsuccessful timeout. A
+  successful gesture must have <=8 degree MAE on each controlled joint,
+  >=25 degree yaw excursion, >=80% airborne wave samples and >=90% of wave
+  samples with at least two support feet. Friction varies +/- 10%.
+* Navigation: retains signed distance progress, time and command-switch costs.
+  Success requires a grounded foot within 6 cm of the goal followed by three
+  stable decisions near it with at least two supports. Failure keeps the old
+  fall/bounds penalties; timeout costs 3.
+
+The runner retains the starting model as a candidate, uses fixed validation
+seeds 10000 onward for checkpoint selection (success rate, then return), and
+compares the selected and starting policies on disjoint held-out seeds 20000
+onward after training. `comparison.json` records individual outcomes; reported
+results from older environments are not directly comparable. Runs include
+checkpoint and source hashes, source snapshots, training monitors and periodic
+checkpoints. Snapshots depend on the repository's STL assets. Do not reuse a run
+output directory. PPO updates run on CPU with one PyTorch thread and learning
+rate 1e-4. Observation/action dimensions remain compatible with the old models.
+
+```powershell
+uv run python training/refine_ppo.py --skill climb --checkpoint training/skills_ppo/climb_3cm_foot_recovery/best/best_model.zip --output training/refinement_new_climb --timesteps 60000 --height 0.03
+uv run python training/play_refined_ppo.py --skill climb --model training/refinement_20261128/climb/best_model.zip --height 0.03 --episodes 5
+uv run python training/play_refined_ppo.py --skill wave --model training/refinement_20261128/wave/best_model.zip --episodes 5
+uv run python training/play_refined_ppo.py --skill navigation --model training/refinement_20261128/navigation/best_model.zip --episodes 5
+uv run python training/test_refinement_rewards.py
+```
+
+These finite simulation experiments do not complete RL for arbitrary terrain.
+The test suite checks reward/success loopholes; rollouts separately measure
+learned behavior. Evaluation uses simulated proprioception and obstacle state,
+not camera images or physical sensor measurements.
+
+### Completed refinement results
+
+Each skill received 60,160 additional decisions (PPO finishes whole rollout
+batches), for 180,480 additional decisions overall. These are continued PPO
+runs using the existing gait controllers, not retraining the 10M Transformer.
+The following results use 20 held-out seeds per skill under the same new
+completion rules for both the starting and selected policies.
+
+| Skill | Starting successes | Selected successes | Selected falls | Mean episode seconds, starting / selected |
+| --- | --- | --- | --- | --- |
+| Climb, height randomized 1.5–3 cm | 16/20 | 18/20 | 0 | 33.70 / 32.22 |
+| Wave | 20/20 | 20/20 | 0 | 8.00 / 8.00 |
+| Goal navigation | 20/20 | 20/20 | 0 | 22.61 / 22.44 |
+
+Mean duration includes unsuccessful episodes. The two selected climbing
+failures were a 200-second timeout at about 2.66 cm obstacle height and a
+lateral corridor exit at about 2.98 cm. The small test set is evidence for
+these scenarios, not a guarantee of arbitrary-terrain or hardware performance.
+Waving and navigation did not improve their measured success rate, which was
+already 20/20. Their mean returns increased slightly under identical scoring.
+
+Use each skill's `refinement_20261128/<skill>/best_model.zip` for playback.
+New runs evaluate the final update even when training ends between periodic
+evaluations. Successful fixed-duration waves count as completed gestures.
+Climbing selected the checkpoint at 110,000 total decisions, waving at
+135,000, and navigation at 420,000. The original checkpoints are preserved.
+Per-episode results and training counts are in each skill's `comparison.json`;
+validation selection history is in `validation.json`. Six reward regression
+tests passed, covering airborne crossing, stable completion duration,
+uncleared limbs, bounds failure, repeated progress and an incomplete wave.
+
 The `training/` folder contains the first learned locomotion policy and its Kaggle training path. It stays separate from `mujoco/`; the MuJoCo project remains the source of demonstrations and the physics model.
 
 ## Current dataset audit
@@ -54,7 +320,17 @@ By default the script uses 80 epochs, 256-sample batches, early stopping after 1
 uv run python training/evaluate_policy.py --checkpoint training/best_policy_10m.pt --duration 8 --settle 3
 ```
 
-To see the rollout in the MuJoCo viewer, add `--viewer`. Evaluate other commands with `--command backward`, `--command left`, or `--command right`. The scripted comparison is forward-only; other commands run the learned policy alone. Assess displacement, falls, contact timing, and heading change as well as offline joint-angle error. Do not treat an offline MAE as proof of walking.
+Use `--viewer` to see the learned rollout. Headless evaluation compares the
+learned policy, teacher-forced predictions and scripted gait for all four
+commands. Use `--command backward`, `--command left`, or `--command right` to
+change direction. The default report goes to `mujoco/logs/policy_simulation_results.json`.
+It counts requested joint-limit violations separately from actuator saturation.
+Evaluate displacement, falls, contacts and heading alongside imitation error.
+
+New 10M checkpoints store train, validation and test episode IDs.
+`analyze_policy_commands.py` uses those IDs even if the dataset is reordered
+or extended. For older checkpoints, including the bundled one, it reconstructs
+the split with seed 41. Use the original episode collection for those reports.
 
 ### Latest checkpoint results
 
@@ -104,6 +380,34 @@ Close the MuJoCo viewer to stop playback. Use `--seed 41` to reproduce the first
 The MuJoCo control panel now has **Run the trained 10M policy during movement** and **Apply scripted teacher targets now (correction)**. Start the policy, start a dataset episode, then hold backward or a turn. If the robot starts to drift or tip, enable teacher correction while keeping the same direction active. The simulation applies the scripted gait, while the CSV stores its joint targets as labels for the policy-visited states. Release and end the episode after the teacher has recovered the motion. Mark `success` only if the episode finishes upright and moving as intended; mark falls as failures. Save at least 8–10 corrected episodes for each weak direction, with varied initial poses and times at which correction is applied. Keep the policy checkbox on for these episodes so the observations include states it actually visits.
 
 After capture, add the new episode folders to the dataset and retrain. The existing trainer will treat their teacher targets as imitation labels when the outcome is `success`.
+
+## Wave and climb PPO skills
+
+The wave and climb policies are separate from locomotion behavior cloning and goal navigation. They are CPU PPO MLPs; MuJoCo simulation work is the main cost, so a T4 GPU is unlikely to speed these runs much. Start with one environment and use evaluation success and failure counts before scaling.
+
+The wave environment keeps the front-left femur at its standing angle and exposes only its coxa-yaw and knee/tibia targets to the policy. The rear-right diagonal leg eases into the anchor pose observed in the manual `wave_greeting` recording. Rewards favor matching a smooth phase-conditioned two-joint wave, keeping the other support feet in contact, and staying upright. The manual episode supplied the intended motor roles and support geometry; this first PPO environment does not replay its CSV trace directly.
+
+Run the initial wave pilot, then view its best evaluated checkpoint:
+
+```powershell
+uv run python training/train_skill_ppo.py --skill wave --timesteps 30000 --envs 1 --eval-freq 3000 --eval-episodes 5
+uv run python training/play_skill_ppo.py --skill wave --model training/skills_ppo/wave/best/best_model.zip --episodes 3
+```
+
+The climb environment places a small randomized box across the robot's path. PPO observes body-relative obstacle position and height and chooses among four swing-foot clearances while the crawl continues forward. If the body stalls near the obstacle after the front feet cross, the controller pauses the gait and uses inverse kinematics to lift and place one rear foot beyond the obstacle, then resumes walking. It tries the rear legs one at a time, with at most three placement attempts per rear leg. Recovery is programmed; PPO selects ordinary swing clearance. Rewards favor forward crossing and penalize falls, leaving the arena, and chassis collisions. The current policy was trained through an obstacle-height cap of 3 cm and passed three seeded simulator rollouts without falling:
+
+```powershell
+uv run python training/play_skill_ppo.py --skill climb --model training/skills_ppo/climb_3cm_foot_recovery/best/best_model.zip --episodes 3 --max-obstacle-height-m 0.03
+```
+
+For the next stages, resume the best checkpoint into a new output folder and raise the cap gradually:
+
+```powershell
+uv run python training/train_skill_ppo.py --skill climb --resume training/skills_ppo/climb_3cm_foot_recovery/best/best_model.zip --max-obstacle-height-m 0.04 --timesteps 100000 --envs 1 --eval-freq 10000 --eval-episodes 10 --output training/skills_ppo/climb_4cm
+uv run python training/train_skill_ppo.py --skill climb --resume training/skills_ppo/climb_4cm/best/best_model.zip --max-obstacle-height-m 0.055 --timesteps 150000 --envs 1 --eval-freq 10000 --eval-episodes 10 --output training/skills_ppo/climb_5cm
+```
+
+The 10M behavior-cloning checkpoint and goal-navigation PPO checkpoint remain unchanged. Neither new skill consumes camera images yet, and simulator success does not establish safe transfer to the physical servos.
 
 ## Later multimodal stages
 

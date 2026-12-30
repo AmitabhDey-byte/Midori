@@ -1,4 +1,4 @@
-"""Preview a slow, three-foot-supported front-leg greeting motion in MuJoCo.
+"""Preview a slow front-leg greeting motion with a diagonal support anchor.
 
 This is a reference motion for designing Phase 2 training. It is not yet a
 learned policy and does not detect people or use camera images.
@@ -23,13 +23,18 @@ import gait
 
 MODEL_PATH = HERE / "hello.xml"
 WAVE_LEG = "front_left"
-RAISE_SECONDS = 1.6
+SUPPORT_LEG = "rear_right"
+SUPPORT_SECONDS = 1.2
+RAISE_SECONDS = 1.0
 WAVE_SECONDS = 4.0
-LOWER_SECONDS = 1.6
+LOWER_SECONDS = 1.0
+RELEASE_SECONDS = 1.2
 REST_SECONDS = 2.0
 COXA_SWEEP_RAD = math.radians(18.0)
 WAVE_HZ = 0.9
-WAVE_FEMUR_ANGLE = math.radians(-64.0)
+WAVE_TIBIA_ANGLE = math.radians(41.0)
+SUPPORT_FEMUR_ANGLE = math.radians(-48.0)
+SUPPORT_TIBIA_ANGLE = math.radians(4.0)
 
 
 def smoothstep01(value: float) -> float:
@@ -38,8 +43,8 @@ def smoothstep01(value: float) -> float:
 
 
 def wave_targets(elapsed: float) -> dict[str, float]:
-    """Generate one eased greeting cycle while the other three legs stay planted."""
-    period = REST_SECONDS + RAISE_SECONDS + WAVE_SECONDS + LOWER_SECONDS
+    """Generate one eased greeting cycle with a fixed femur on the waving leg."""
+    period = REST_SECONDS + SUPPORT_SECONDS + RAISE_SECONDS + WAVE_SECONDS + LOWER_SECONDS + RELEASE_SECONDS
     phase = elapsed % period
     targets: dict[str, float] = {}
     for _, joint_name in gait.JOINTS:
@@ -50,9 +55,18 @@ def wave_targets(elapsed: float) -> dict[str, float]:
         elif joint_name.endswith("knee_pitch"):
             targets[joint_name] = gait.REST_TIBIA_ANGLE
 
-    raise_start = REST_SECONDS
+    support_start = REST_SECONDS
+    raise_start = support_start + SUPPORT_SECONDS
     wave_start = raise_start + RAISE_SECONDS
     lower_start = wave_start + WAVE_SECONDS
+    anchor = 0.0
+    if support_start <= phase < raise_start:
+        anchor = smoothstep01((phase - support_start) / SUPPORT_SECONDS)
+    elif raise_start <= phase < lower_start + LOWER_SECONDS:
+        anchor = 1.0
+    elif phase >= lower_start + LOWER_SECONDS:
+        anchor = 1.0 - smoothstep01((phase - lower_start - LOWER_SECONDS) / RELEASE_SECONDS)
+
     raised = 0.0
     sweep = 0.0
     if raise_start <= phase < wave_start:
@@ -63,11 +77,19 @@ def wave_targets(elapsed: float) -> dict[str, float]:
     elif lower_start <= phase:
         raised = 1.0 - smoothstep01((phase - lower_start) / LOWER_SECONDS)
 
-    targets[f"{WAVE_LEG}_hip_pitch"] = (
-        gait.REST_FEMUR_ANGLE
-        + raised * (WAVE_FEMUR_ANGLE - gait.REST_FEMUR_ANGLE)
+    targets[f"{WAVE_LEG}_knee_pitch"] = (
+        gait.REST_TIBIA_ANGLE
+        + raised * (WAVE_TIBIA_ANGLE - gait.REST_TIBIA_ANGLE)
     )
     targets[f"{WAVE_LEG}_hip_abduction"] = sweep * COXA_SWEEP_RAD
+    targets[f"{SUPPORT_LEG}_hip_pitch"] = (
+        gait.REST_FEMUR_ANGLE
+        + anchor * (SUPPORT_FEMUR_ANGLE - gait.REST_FEMUR_ANGLE)
+    )
+    targets[f"{SUPPORT_LEG}_knee_pitch"] = (
+        gait.REST_TIBIA_ANGLE
+        + anchor * (SUPPORT_TIBIA_ANGLE - gait.REST_TIBIA_ANGLE)
+    )
     return targets
 
 
@@ -108,9 +130,9 @@ def main() -> None:
     frame_skip = max(1, round(frame_seconds / model.opt.timestep))
     deadline = time.monotonic()
     print(
-        "Phase 2 wave preview: front-left leg, three other legs held in the "
-        "standing pose. This is a scripted reference, not a learned or "
-        "person-detecting policy."
+        "Phase 2 wave preview: front-left leg moves two joints while the "
+        "diagonal rear-right leg lowers into support. This is a scripted "
+        "reference, not a learned or person-detecting policy."
     )
 
     with mujoco.viewer.launch_passive(model, data) as viewer:

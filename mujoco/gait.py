@@ -78,6 +78,23 @@ _, REST_FOOT_DROP = leg_foot_geometry(REST_FEMUR_ANGLE, REST_TIBIA_ANGLE)
 ROOT_STAND_HEIGHT = REST_FOOT_DROP + FOOT_RADIUS
 
 
+def control_limits(model, actuator_ids):
+    """Cache the model's position actuator ranges in joint-name order."""
+    return {name: tuple(map(float, model.actuator_ctrlrange[index]))
+            for name, index in actuator_ids.items()}
+
+
+def bounded_targets(targets, limits):
+    """Mirror simulator saturation before commands enter the actuator buffer or logs."""
+    result = {}
+    for name, value in targets.items():
+        if not math.isfinite(value):
+            raise ValueError(f"Non-finite target for {name}")
+        lower, upper = limits[name]
+        result[name] = min(upper, max(lower, value))
+    return result
+
+
 def inverse_kinematics(x_from_coxa, y_from_coxa, foot_down):
     """Solve coxa yaw and two pitch angles for a foot point in a leg's frame."""
     coxa_yaw = math.atan2(y_from_coxa, x_from_coxa)
@@ -159,8 +176,10 @@ def crawl_swinging_legs(gait_time):
     }
 
 
-def crawl_targets(gait_time, mode, base_pose=None, blend=1.0, stance_corrections=None):
+def crawl_targets(gait_time, mode, base_pose=None, blend=1.0, stance_corrections=None, foot_lift_metres=None, stride_metres=None):
     """Generate crawl targets around a captured manual pose, then solve 3-DoF IK."""
+    if mode not in ("stop", "forward", "backward", "left", "right"):
+        raise ValueError(f"Unknown crawl command: {mode}")
     targets = {}
     if mode == "stop":
         for _, name in JOINTS:
@@ -170,12 +189,14 @@ def crawl_targets(gait_time, mode, base_pose=None, blend=1.0, stance_corrections
         return targets
 
     blend = max(0.0, min(1.0, blend))
+    foot_lift_height = FOOT_LIFT_METRES if foot_lift_metres is None else max(0.0, foot_lift_metres)
 
     direction = -1.0 if mode == "backward" else 1.0
 
 
     turn_sign = -1.0 if mode == "left" else 1.0
-    stride_metres = TURN_STRIDE_METRES if mode in ("left", "right") else STRIDE_METRES
+    nominal_stride = TURN_STRIDE_METRES if mode in ("left", "right") else STRIDE_METRES
+    stride_metres = nominal_stride if stride_metres is None else max(0.0, stride_metres)
 
 
     cycle = gait_time * GAIT_FREQUENCY_HZ
@@ -193,7 +214,7 @@ def crawl_targets(gait_time, mode, base_pose=None, blend=1.0, stance_corrections
 
 
             stride_offset = (-0.5 + swing_progress) * stride_metres
-            foot_lift = FOOT_LIFT_METRES * math.sin(math.pi * swing_progress)
+            foot_lift = foot_lift_height * math.sin(math.pi * swing_progress)
         else:
             stance_progress = smoothstep01(
                 (phase - SWING_FRACTION) / (1.0 - SWING_FRACTION)

@@ -1,0 +1,66 @@
+{
+  "seed": 32000,
+  "layout": {
+    "reward_version": "obstacle_course_steering_v2",
+    "layout": [
+      [
+        0.5580456469151839,
+        0.02264726739301869,
+        0.030706981805179896
+      ],
+      [
+        1.50846900723861,
+        0.016005692927348783,
+        0.023822545270105973
+      ],
+      [
+        2.5295312379210966,
+        0.02453427258930458,
+        0.017403711928408745
+      ]
+    ],
+    "friction_scale": 1.0947061038056112,
+    "obstacles": 3
+  },
+  "model_decisions": 185000,
+  "final": {
+    "is_success": true,
+    "is_fallen": false,
+    "out_of_bounds": false,
+    "chassis_obstacle_collision": false,
+    "root_x_m": 2.748879070553528,
+    "obstacle_x_m": 2.5295312379210966,
+    "obstacle_height_m": 0.02453427258930458,
+    "foot_clearance_m": 0.03999999910593033,
+    "feet_past_obstacle": 4,
+    "rear_foot_recovery": false,
+    "recovery_leg": null,
+    "recovery_count": 2,
+    "command": "right",
+    "episode_seconds": 128.8,
+    "stable_steps": 5,
+    "landed_feet": 4,
+    "reward_terms": {
+      "progress": 0.0,
+      "landed_foot": 0.0,
+      "time": -0.02,
+      "tilt": -0.0,
+      "lateral": -0.004760925357256868,
+      "collision": -0.0,
+      "recovery": -0.0,
+      "switch": -0.005,
+      "terminal": 40.0,
+      "command_switch": -0.005
+    },
+    "geometric_success_seen": true,
+    "reward_version": "obstacle_course_steering_v2",
+    "corridor_exit": false,
+    "segment_success": true,
+    "completed_obstacles": 3,
+    "obstacles": 3,
+    "course_fraction": 1.0,
+    "active_obstacle": 2,
+    "friction_scale": 1.0947061038056112,
+    "total_recoveries": 5
+  }
+}

@@ -18,7 +18,7 @@ from torch import nn
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "mujoco"))
 sys.path.insert(0, str(ROOT / "training"))
-import control_test as gait
+import gait
 from physics_policy_10m import TemporalPhysicsPolicy
 
 
@@ -56,8 +56,6 @@ class MidoriLocomotionPolicy(nn.Module):
 
 
 def load_checkpoint(path: Path):
-
-
     allow = [np._core.multiarray._reconstruct, np.ndarray, np.dtype, np.dtypes.Float32DType]
     with torch.serialization.safe_globals(allow):
         checkpoint = torch.load(path, map_location="cpu", weights_only=True)
@@ -72,6 +70,16 @@ def load_checkpoint(path: Path):
         or checkpoint.get("feature_count") != 54
     ):
         raise ValueError("Checkpoint joint order or observation schema does not match this evaluator.")
+    for key, shape in (("input_mean", (54,)), ("input_std", (54,)), ("angle_limits_deg", (12, 2))):
+        values = np.asarray(checkpoint.get(key), dtype=np.float32)
+        if values.shape != shape or not np.isfinite(values).all():
+            raise ValueError(f"Invalid checkpoint {key}. Expected finite values of shape {shape}.")
+        checkpoint[key] = values
+    limits = checkpoint["angle_limits_deg"]
+    if (checkpoint["input_std"] <= 0).any() or (limits[:, 0] >= limits[:, 1]).any():
+        raise ValueError("Checkpoint normalization scales and joint ranges must be positive.")
+    if checkpoint["context_steps"] < 2 or checkpoint["sample_rate_hz"] != 50 or checkpoint.get("sample_stride", 1) < 1:
+        raise ValueError("Expected a 50 Hz checkpoint with a positive stride and at least two context steps.")
     if "model_config" in checkpoint:
         config = checkpoint["model_config"]
         model = TemporalPhysicsPolicy(
@@ -175,6 +183,7 @@ def start_from_screenshot(xml_path, duration, settle_seconds, policy, checkpoint
     mj_model, data, joint_ids, actuator_ids, foot_geom_ids, qpos_addresses, dof_addresses = make_simulation(xml_path)
     data.qpos[2] = gait.ROOT_STAND_HEIGHT
     manual_pose = {}
+    control_limits = gait.control_limits(mj_model, actuator_ids)
     for name in JOINT_NAMES:
         if name.endswith("hip_abduction"):
             degrees = SCREENSHOT_POSE_DEG.get(name, 0.0)
@@ -185,9 +194,10 @@ def start_from_screenshot(xml_path, duration, settle_seconds, policy, checkpoint
         jid = joint_ids[name]
         lower, upper = mj_model.jnt_range[jid]
         angle = max(float(lower), min(float(upper), math.radians(degrees)))
-        manual_pose[name] = angle
+        low, high = control_limits[name]
+        manual_pose[name] = max(low, min(high, angle))
         data.qpos[qpos_addresses[name]] = angle
-        data.ctrl[actuator_ids[name]] = angle
+        data.ctrl[actuator_ids[name]] = manual_pose[name]
     mujoco.mj_forward(mj_model, data)
 
 
@@ -210,6 +220,7 @@ def start_from_screenshot(xml_path, duration, settle_seconds, policy, checkpoint
         "data": data,
         "joint_ids": joint_ids,
         "actuator_ids": actuator_ids,
+        "control_limits": control_limits,
         "foot_geom_ids": foot_geom_ids,
         "qpos_addresses": qpos_addresses,
         "dof_addresses": dof_addresses,
@@ -243,16 +254,20 @@ def angles_from_policy(context, observation):
     tensor = torch.from_numpy(np.stack(context["history"])[None, ...])
     with torch.no_grad():
         output = context["policy"](tensor)
-
-
         action = output[0] if isinstance(output, tuple) else output
         normalized_target = action.cpu().numpy()[0]
+    if normalized_target.shape != (len(JOINT_NAMES),) or not np.isfinite(normalized_target).all():
+        raise ValueError("Policy must produce one finite angle for each joint.")
+    if (np.abs(normalized_target) > 1.0).any():
+        raise ValueError("Policy output exceeded the normalized joint range.")
     limits = np.asarray(checkpoint["angle_limits_deg"], dtype=np.float32)
     target_degrees = limits[:, 0] + 0.5 * (normalized_target + 1.0) * (limits[:, 1] - limits[:, 0])
     return {name: math.radians(float(angle)) for name, angle in zip(JOINT_NAMES, target_degrees)}
 
 
 def run_rollout(context, controller_name, viewer=None, command="forward"):
+    if controller_name not in ("policy", "scripted", "teacher_forced") or command not in COMMANDS[1:]:
+        raise ValueError("Unknown rollout controller or motion command")
     model = context["model"]
     data = context["data"]
     joint_ids = context["joint_ids"]
@@ -261,7 +276,6 @@ def run_rollout(context, controller_name, viewer=None, command="forward"):
     source_pose = context["source_pose"]
     walk_pose = context["walk_pose"]
     checkpoint = context["checkpoint"]
-    policy = context["policy"]
     history = context["history"]
     corrections = {leg: 0.0 for leg in LEGS}
     last_contacts = gait.foot_contact_flags(data, foot_geom_ids, context["floor_geom_id"])
@@ -270,6 +284,8 @@ def run_rollout(context, controller_name, viewer=None, command="forward"):
     training_stride = int(checkpoint.get("sample_stride", 1 if "model_config" in checkpoint else 2))
     action_steps = observation_steps * training_stride
     total_steps = round(context["duration"] / dt)
+    if total_steps < 1:
+        raise ValueError("Rollout must span at least one simulation step")
     initial_position = np.asarray(data.qpos[:3], dtype=np.float64).copy()
     initial_yaw = quaternion_yaw(data.qpos[3:7])
     previous_yaw = initial_yaw
@@ -281,6 +297,7 @@ def run_rollout(context, controller_name, viewer=None, command="forward"):
     foot_contact_samples = {leg: 0 for leg in LEGS}
     root_z_samples = []
     target_limit_violations = 0
+    saturated_controls = 0
     max_actual_limit_violation = 0.0
     teacher_forced_action_errors_deg = []
     rows = 0
@@ -315,7 +332,7 @@ def run_rollout(context, controller_name, viewer=None, command="forward"):
                     min(1.0, gait_time / gait.WALK_GAIT_BLEND_SECONDS)
                 )
                 targets = gait.crawl_targets(
-                    gait_time, "forward", walk_pose, crawl_blend, corrections
+                    gait_time, command, walk_pose, crawl_blend, corrections
                 )
         else:
             observation = None
@@ -347,7 +364,12 @@ def run_rollout(context, controller_name, viewer=None, command="forward"):
             lower, upper = model.jnt_range[jid]
             if target < lower - 1e-8 or target > upper + 1e-8:
                 target_limit_violations += 1
-            data.ctrl[actuator_ids[name]] = target
+            low, high = context["control_limits"][name]
+            if not math.isfinite(target):
+                raise ValueError(f"Non-finite target for {name}")
+            if not low <= target <= high:
+                saturated_controls += 1
+            data.ctrl[actuator_ids[name]] = max(low, min(high, target))
 
         data.xfrc_applied[:] = 0.0
         mujoco.mj_step(model, data)
@@ -387,14 +409,14 @@ def run_rollout(context, controller_name, viewer=None, command="forward"):
     return {
         "controller": controller_name,
         "command": command,
-        "duration_sim_s": context["duration"],
+        "duration_sim_s": total_steps * dt,
         "gravity_mps2": [float(v) for v in model.opt.gravity],
         "virtual_stabilization": False,
         "initial_root_xyz_m": initial_position.tolist(),
         "final_root_xyz_m": final_position.tolist(),
         "net_yaw_change_deg": math.degrees(accumulated_yaw),
         "forward_displacement_m": forward_displacement,
-        "mean_forward_speed_mps": forward_displacement / context["duration"],
+        "mean_forward_speed_mps": forward_displacement / (total_steps * dt),
         "min_root_z_m": min_root_z,
         "max_abs_roll_deg": math.degrees(max_roll),
         "max_abs_pitch_deg": math.degrees(max_pitch),
@@ -406,6 +428,7 @@ def run_rollout(context, controller_name, viewer=None, command="forward"):
             leg: count / rows for leg, count in foot_contact_samples.items()
         },
         "target_joint_limit_violation_count": target_limit_violations,
+        "actuator_saturation_count": saturated_controls,
         "max_actual_joint_limit_violation_deg": math.degrees(max_actual_limit_violation),
         "teacher_forced_mean_target_error_deg": (
             float(np.mean(teacher_forced_action_errors_deg))
@@ -414,7 +437,7 @@ def run_rollout(context, controller_name, viewer=None, command="forward"):
         "fell_by_simple_threshold": bool(
             min_root_z < 0.045 or max(max_roll, max_pitch) > math.radians(35.0)
         ),
-        "sample_count_at_50hz": round(context["duration"] * checkpoint["sample_rate_hz"]),
+        "sample_count_at_50hz": len(range(0, total_steps, observation_steps)),
     }
 
 
@@ -426,10 +449,13 @@ def main():
                         help="Movement command supplied to the learned policy")
     parser.add_argument("--duration", type=float, default=8.0, help="Command duration in simulation seconds")
     parser.add_argument("--settle", type=float, default=3.0, help="Seconds to settle the screenshot pose under gravity")
-    parser.add_argument("--output", type=Path, default=ROOT / "training" / "policy_simulation_results.json")
+    parser.add_argument("--output", type=Path, default=ROOT / "mujoco/logs/policy_simulation_results.json")
     parser.add_argument("--viewer", action="store_true", help="Show the learned policy rollout in the MuJoCo viewer")
     args = parser.parse_args()
+    if not math.isfinite(args.duration) or args.duration <= 0 or not math.isfinite(args.settle) or args.settle < 0:
+        parser.error("Provide a positive finite duration and nonnegative finite settling time")
 
+    torch.set_num_threads(1)
     policy, checkpoint = load_checkpoint(args.checkpoint)
     reports = {}
     if args.viewer:
@@ -446,7 +472,7 @@ def main():
                 viewer.sync()
                 time.sleep(0.05)
     else:
-        names = ("policy", "teacher_forced", "scripted") if args.command == "forward" else ("policy",)
+        names = ("policy", "teacher_forced", "scripted")
         for name in names:
             context = start_from_screenshot(args.xml, args.duration, args.settle, policy, checkpoint)
             reports[name] = run_rollout(context, name, command=args.command)

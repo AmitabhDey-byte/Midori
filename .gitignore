@@ -12,3 +12,23 @@ wheels/
 # Generated MuJoCo session logs
 mujoco/logs/
 mujoco/camera_frames/
+midori_models/
+multimodal_data/
+MJDATA.TXT
+MUJOCO_LOG.TXT
+midori-output/
+
+# Local rollouts, intermediate policy weights and archived source copies
+training/**/checkpoints/
+training/**/monitor/
+training/**/*.monitor.csv
+training/**/eval/
+training/**/source/
+training/**/checkpoint_*.zip
+training/**/*_final.zip
+training/**/final_model.zip
+training/**/initial_model.zip
+training/**/interrupted_model.zip
+training/skills_ppo/*/
+!training/skills_ppo/climb_3cm_foot_recovery/
+!training/skills_ppo/wave_refined/

@@ -1,0 +1,132 @@
+{
+  "recommended_checkpoint": "training\\terrain_curriculum_20261128\\course_low\\best_model.zip",
+  "recommended_max_height_m": 0.025,
+  "experiments": {
+    "stage1": {
+      "elapsed_seconds": 433.280999999959,
+      "reward_version": "obstacle_course_v1",
+      "selected_checkpoint_decisions": 155000,
+      "final_checkpoint_decisions": 170160,
+      "additional_training_decisions": 60160,
+      "baseline": {
+        "episodes": 20,
+        "successes": 10,
+        "falls": 0,
+        "success_rate": 0.5,
+        "mean_return": 5.672681049448544,
+        "mean_seconds": 57.629999999999995,
+        "timeouts": 1,
+        "corridor_exits": 9,
+        "completed_barriers": 10,
+        "total_barriers": 20
+      },
+      "candidate": {
+        "episodes": 20,
+        "successes": 11,
+        "falls": 0,
+        "success_rate": 0.55,
+        "mean_return": 16.2851119418475,
+        "mean_seconds": 57.709999999999994,
+        "timeouts": 6,
+        "corridor_exits": 3,
+        "completed_barriers": 11,
+        "total_barriers": 20
+      }
+    },
+    "stage2": {
+      "elapsed_seconds": 1020.0470000000205,
+      "reward_version": "obstacle_course_steering_v2",
+      "selected_checkpoint_decisions": 155000,
+      "final_checkpoint_decisions": 275064,
+      "additional_training_decisions": 120064,
+      "baseline": {
+        "episodes": 20,
+        "successes": 2,
+        "falls": 0,
+        "success_rate": 0.1,
+        "mean_return": -7.543256859517025,
+        "mean_seconds": 78.94,
+        "timeouts": 9,
+        "corridor_exits": 9,
+        "completed_barriers": 12,
+        "total_barriers": 41
+      },
+      "candidate": {
+        "episodes": 20,
+        "successes": 2,
+        "falls": 0,
+        "success_rate": 0.1,
+        "mean_return": -7.543256859517025,
+        "mean_seconds": 78.94,
+        "timeouts": 9,
+        "corridor_exits": 9,
+        "completed_barriers": 12,
+        "total_barriers": 41
+      }
+    },
+    "steering_transfer": {
+      "elapsed_seconds": 1456.984000000055,
+      "reward_version": "obstacle_course_steering_v2",
+      "selected_checkpoint_decisions": 275000,
+      "final_checkpoint_decisions": 275064,
+      "additional_training_decisions": 120064,
+      "baseline": {
+        "episodes": 20,
+        "successes": 3,
+        "falls": 0,
+        "success_rate": 0.15,
+        "mean_return": -7.780212611946543,
+        "mean_seconds": 120.0,
+        "timeouts": 17,
+        "corridor_exits": 0,
+        "completed_barriers": 8,
+        "total_barriers": 41
+      },
+      "candidate": {
+        "episodes": 20,
+        "successes": 6,
+        "falls": 0,
+        "success_rate": 0.3,
+        "mean_return": 10.404756023020756,
+        "mean_seconds": 118.98999999999998,
+        "timeouts": 14,
+        "corridor_exits": 0,
+        "completed_barriers": 19,
+        "total_barriers": 41
+      }
+    },
+    "course_low": {
+      "elapsed_seconds": 869.545999999973,
+      "reward_version": "obstacle_course_steering_v2",
+      "selected_checkpoint_decisions": 185000,
+      "final_checkpoint_decisions": 215160,
+      "additional_training_decisions": 60160,
+      "baseline": {
+        "episodes": 20,
+        "successes": 10,
+        "falls": 0,
+        "success_rate": 0.5,
+        "mean_return": 25.582082660768595,
+        "mean_seconds": 116.42,
+        "timeouts": 10,
+        "corridor_exits": 0,
+        "completed_barriers": 25,
+        "total_barriers": 43
+      },
+      "candidate": {
+        "episodes": 20,
+        "successes": 18,
+        "falls": 0,
+        "success_rate": 0.9,
+        "mean_return": 56.51563077846879,
+        "mean_seconds": 70.53,
+        "timeouts": 2,
+        "corridor_exits": 0,
+        "completed_barriers": 37,
+        "total_barriers": 43
+      }
+    }
+  },
+  "total_additional_decisions": 360448,
+  "original_policy_low_course_successes": 8
+}

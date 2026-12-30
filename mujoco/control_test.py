@@ -27,6 +27,8 @@ from gait import (
     WALK_STANCE_FEMUR_ANGLE,
     WALK_STANCE_TIBIA_ANGLE,
     WALK_STANCE_TRANSITION_SECONDS,
+    bounded_targets,
+    control_limits,
     crawl_swinging_legs,
     crawl_targets,
     foot_contact_flags,
@@ -112,6 +114,7 @@ def main():
         for leg_name in LEG_INFO
     }
     floor_geom_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, "floor")
+    limits = control_limits(model, actuator_ids)
 
 
     data.qpos[2] = ROOT_STAND_HEIGHT
@@ -277,6 +280,9 @@ def main():
     ).pack(padx=5, pady=(0, 4), anchor="w")
 
     def start_gait(direction):
+        if recorder.active and recorder.metadata["task"] == "wave_greeting":
+            status.configure(text="Use the sliders during a wave demonstration.")
+            return
         previous_mode = movement_mode["value"]
         movement_mode["value"] = direction
         if previous_mode != direction:
@@ -366,12 +372,13 @@ def main():
     ttk.Button(drive_frame, text="Stop", command=stop_gait).grid(
         row=2, column=0, columnspan=2, sticky="ew", padx=4, pady=4
     )
-    ttk.Checkbutton(
+    balance_checkbox = ttk.Checkbutton(
         drive_frame,
         text="Optional virtual pose stabilization (off by default; disables natural falling)",
         variable=balance_assist_var,
         command=toggle_balance_assist,
-    ).grid(row=3, column=0, columnspan=2, sticky="w", padx=4, pady=4)
+    )
+    balance_checkbox.grid(row=3, column=0, columnspan=2, sticky="w", padx=4, pady=4)
     drive_frame.columnconfigure(0, weight=1)
     drive_frame.columnconfigure(1, weight=1)
 
@@ -385,13 +392,19 @@ def main():
         values=(
             "stand_balance", "walk_forward", "walk_backward",
             "turn_left", "turn_right", "mixed_command_sequence",
+            "wave_greeting",
         ),
         state="readonly",
         width=25,
     )
     task_box.grid(row=0, column=1, columnspan=2, padx=5, pady=4, sticky="ew")
+    ttk.Label(
+        capture_frame,
+        text="For wave_greeting, keep policy and balance assist off; demonstrate with the joint sliders.",
+        wraplength=450,
+    ).grid(row=1, column=0, columnspan=3, padx=5, pady=4, sticky="w")
     outcome_var = tk.StringVar(value="incomplete")
-    ttk.Label(capture_frame, text="Outcome:").grid(row=1, column=0, padx=5, pady=4, sticky="w")
+    ttk.Label(capture_frame, text="Outcome:").grid(row=2, column=0, padx=5, pady=4, sticky="w")
     outcome_box = ttk.Combobox(
         capture_frame,
         textvariable=outcome_var,
@@ -399,16 +412,22 @@ def main():
         state="readonly",
         width=25,
     )
-    outcome_box.grid(row=1, column=1, columnspan=2, padx=5, pady=4, sticky="ew")
+    outcome_box.grid(row=2, column=1, columnspan=2, padx=5, pady=4, sticky="ew")
     capture_status = ttk.Label(
         capture_frame,
         text="Not recording. Start one episode before demonstrating a task.",
         wraplength=460,
     )
-    capture_status.grid(row=2, column=0, columnspan=3, padx=5, pady=4, sticky="w")
+    capture_status.grid(row=3, column=0, columnspan=3, padx=5, pady=4, sticky="w")
     sample_clock = {"next_sim_time": None}
 
     def start_episode():
+        if task_var.get() == "wave_greeting" and (
+            movement_mode["value"] != "stop" or movement_mode["stop_started_at"] is not None
+            or policy_enabled_var.get() or balance_assist_var.get()
+        ):
+            capture_status.configure(text="Stop, finish settling, and turn off policy and balance assist first.")
+            return
         try:
             episode_id = recorder.start(
                 task_var.get(), data.time, model, balance_assist_var.get()
@@ -416,16 +435,30 @@ def main():
         except (OSError, RuntimeError) as error:
             capture_status.configure(text=f"Could not start episode: {error}")
             return
-        recorder.metadata["action_label_source"] = "scripted_teacher_targets"
-        recorder.metadata["target_label_source"] = "scripted_teacher"
+        manual_wave_demo = task_var.get() == "wave_greeting"
+        if manual_wave_demo:
+            policy_checkbox.configure(state="disabled")
+            balance_checkbox.configure(state="disabled")
+            recorder.metadata["wave_leg"] = "front_left"
+            recorder.metadata["diagonal_support_leg"] = "rear_right"
+        recorder.metadata["action_label_source"] = (
+            "manual_joint_slider_demonstration" if manual_wave_demo else "scripted_teacher_targets"
+        )
+        recorder.metadata["target_label_source"] = (
+            "manual_joint_slider" if manual_wave_demo else "scripted_teacher"
+        )
         recorder.metadata["target_label_semantics"] = (
+            "target_*_deg contains manually selected joint slider targets"
+            if manual_wave_demo else
             "target_*_deg contains teacher targets, independent of applied_controller"
         )
         recorder.metadata["learned_policy_active_at_start"] = bool(policy_enabled_var.get())
         recorder.metadata["policy_checkpoint"] = str(policy_path) if policy_enabled_var.get() else None
         recorder.metadata["correction_capture"] = (
             "teacher_targets_logged_for_policy_visited_states"
-            if policy_enabled_var.get() else "scripted_demonstration"
+            if policy_enabled_var.get() else (
+                "manual_joint_slider_demonstration" if manual_wave_demo else "scripted_demonstration"
+            )
         )
         recorder._write_metadata()
         sample_clock["next_sim_time"] = data.time + DATASET_SAMPLE_PERIOD_SECONDS
@@ -446,13 +479,15 @@ def main():
         start_episode_button.configure(state="normal")
         end_episode_button.configure(state="disabled")
         task_box.configure(state="readonly")
+        policy_checkbox.configure(state="normal" if policy_available else "disabled")
+        balance_checkbox.configure(state="normal")
 
     start_episode_button = ttk.Button(capture_frame, text="Start episode", command=start_episode)
-    start_episode_button.grid(row=3, column=0, padx=5, pady=5, sticky="ew")
+    start_episode_button.grid(row=4, column=0, padx=5, pady=5, sticky="ew")
     end_episode_button = ttk.Button(
         capture_frame, text="End episode and save", command=end_episode, state="disabled"
     )
-    end_episode_button.grid(row=3, column=1, columnspan=2, padx=5, pady=5, sticky="ew")
+    end_episode_button.grid(row=4, column=1, columnspan=2, padx=5, pady=5, sticky="ew")
     capture_frame.columnconfigure(1, weight=1)
     capture_frame.columnconfigure(2, weight=1)
 
@@ -497,6 +532,18 @@ def main():
 
     root.bind_all("<KeyPress>", key_down)
     root.bind_all("<KeyRelease>", key_up)
+
+    def release_on_focus_loss(_event):
+        # Check after Tk transfers focus so moving between controls is harmless.
+        def check_window():
+            if root.focus_displayof() is None:
+                pressed_keys.clear()
+                teacher_key_latched["value"] = False
+                stop_gait()
+
+        root.after_idle(check_window)
+
+    root.bind("<FocusOut>", release_on_focus_loss)
 
     controls_area = ttk.Frame(root)
     controls_area.pack(fill="both", expand=True, padx=6)
@@ -635,9 +682,14 @@ def main():
                 )
 
 
-        teacher_targets = dict(targets)
+        teacher_targets = bounded_targets(targets, limits)
         learned_policy_active = bool(policy_enabled_var.get() and policy_model and mode != "stop")
-        applied_controller = "scripted_teacher"
+        manual_wave_pose = (
+            recorder.active
+            and recorder.metadata["task"] == "wave_greeting"
+            and mode == "stop"
+        )
+        applied_controller = "manual_joint_slider" if manual_wave_pose else "scripted_teacher"
         applied_targets = teacher_targets
         if learned_policy_active:
             if data.time + 1e-12 >= policy_state["next_inference_time"]:
@@ -645,9 +697,8 @@ def main():
                     policy_context, data, joint_ids, foot_geom_ids, mode
                 )
                 policy_history.append(observation)
-                policy_state["targets"] = policy_runtime.angles_from_policy(
-                    policy_context, observation
-                )
+                policy_state["targets"] = bounded_targets(
+                    policy_runtime.angles_from_policy(policy_context, observation), limits)
                 while policy_state["next_inference_time"] <= data.time + 1e-12:
                     policy_state["next_inference_time"] += DATASET_SAMPLE_PERIOD_SECONDS
             if not teacher_override_var.get():
@@ -676,18 +727,21 @@ def main():
             and next_sample_time is not None
             and data.time + 1e-12 >= next_sample_time
         ):
+            recorded_mode = movement_mode["value"]
+            if recorder.metadata["task"] == "wave_greeting" and recorded_mode == "stop":
+                recorded_mode = "manual_pose"
             row = {
                 "episode_id": recorder.episode_id,
                 "step_index": recorder.row_count,
                 "episode_time_s": data.time - recorder.start_sim_time,
                 "sim_time_s": data.time,
                 "recorded_at_local": datetime.now().astimezone().isoformat(timespec="milliseconds"),
-                "movement_mode": movement_mode["value"],
+                "movement_mode": recorded_mode,
                 "balance_assist_active": int(
                     balance_assist_var.get() and movement_mode["value"] == "stop"
                 ),
                 "applied_controller": applied_controller,
-                "target_label_source": "scripted_teacher",
+                "target_label_source": recorder.metadata["target_label_source"],
                 "root_x_m": data.qpos[0], "root_y_m": data.qpos[1], "root_z_m": data.qpos[2],
                 "root_quat_w": data.qpos[3], "root_quat_x": data.qpos[4],
                 "root_quat_y": data.qpos[5], "root_quat_z": data.qpos[6],

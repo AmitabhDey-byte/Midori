@@ -10,9 +10,9 @@ import torch
 from torch.utils.data import DataLoader, Dataset
 
 from physics_policy_10m import (
-    ANGLE_LIMITS_DEG, COMMANDS, JOINTS, TASK_TO_COMMAND, TemporalPhysicsPolicy,
-    read_episode, split_episodes,
+    ANGLE_LIMITS_DEG, COMMANDS, JOINTS, TASK_TO_COMMAND, checkpoint_split, read_episode,
 )
+from evaluate_policy import load_checkpoint
 
 
 class CommandTestWindows(Dataset):
@@ -47,7 +47,7 @@ def load_episodes(root: Path):
     audit = {'metadata_files': len(metadata), 'successful_episodes': 0,
              'ignored_non_success': 0, 'missing_csv': 0, 'wrong_gait': 0,
              'teacher_label_rows': 0, 'ignored_non_teacher_label_rows': 0,
-             'task_counts': {name: 0 for name in COMMANDS[1:]}}
+             'task_counts': {name: 0 for name in COMMANDS}}
     for path in sorted(metadata):
         meta = json.loads(path.read_text(encoding='utf-8'))
         if meta.get('gait_controller_version') != 'stance_transition_sequential_crawl_v3':
@@ -75,7 +75,8 @@ def load_episodes(root: Path):
         audit['ignored_non_teacher_label_rows'] += len(episode['x']) - teacher_rows
         if teacher_rows < 2:
             continue
-        episode.update({'id': meta.get('episode_id', path.parent.name), 'task': task})
+        fallback_id = path.name.removesuffix('_episode.json') if path.name != 'episode.json' else path.parent.name
+        episode.update({'id': meta.get('episode_id') or fallback_id, 'task': task})
         episodes.append(episode)
         audit['successful_episodes'] += 1
         audit['task_counts'][task] += 1
@@ -90,19 +91,17 @@ def main():
     parser.add_argument('--batch-size', type=int, default=64)
     args = parser.parse_args()
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    checkpoint = torch.load(args.checkpoint, map_location='cpu', weights_only=False)
-    config = checkpoint['model_config']
-    model = TemporalPhysicsPolicy(input_size=checkpoint['feature_count'],
-                                  context=checkpoint['context_steps'],
-                                  width=config['width'], heads=config['heads'],
-                                  layers=config['layers'], ff=config['ff'],
-                                  action_size=len(checkpoint['joints']))
-    model.load_state_dict(checkpoint['state_dict'])
+    model, checkpoint = load_checkpoint(args.checkpoint)
+    if "model_config" not in checkpoint or not np.allclose(checkpoint["angle_limits_deg"], ANGLE_LIMITS_DEG):
+        parser.error("Use a 10M Transformer checkpoint with matching angle normalization")
     model.to(device).eval()
     episodes, audit = load_episodes(args.episodes)
-    train, validation, test = split_episodes(episodes, seed=41)
+    manifest = checkpoint.get("episode_split")
+    train, validation, test = checkpoint_split(episodes, manifest)
     dataset = CommandTestWindows(test, checkpoint['input_mean'], checkpoint['input_std'],
                                  checkpoint['context_steps'])
+    if not len(dataset):
+        parser.error("No eligible teacher-labeled test windows found")
     loader = DataLoader(dataset, batch_size=args.batch_size, shuffle=False, num_workers=0)
     errors = {command: [] for command in COMMANDS}
     scales = torch.as_tensor((ANGLE_LIMITS_DEG[:, 1] - ANGLE_LIMITS_DEG[:, 0]) / 2,
@@ -120,6 +119,7 @@ def main():
     report = {
         'checkpoint': str(args.checkpoint.resolve()),
         'dataset_audit': audit,
+        'split_source': 'checkpoint' if manifest is not None else 'reconstructed_seed_41',
         'episode_split': {'train': len(train), 'validation': len(validation), 'test': len(test)},
         'test_windows': offset,
         'metrics': {},

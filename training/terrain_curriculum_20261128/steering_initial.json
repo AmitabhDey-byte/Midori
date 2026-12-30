@@ -1,0 +1,10 @@
+{
+  "kind": "climb_navigation_logit_product",
+  "climb": "training\\terrain_curriculum_20261128\\stage1\\best_model.zip",
+  "navigation": "training\\refinement_20261128\\navigation\\best_model.zip",
+  "verified_states": 20,
+  "parameters": 110093,
+  "climb_sha256": "8b67211e1bfc2ebfb1047b146d622c0a313addd02a659d1531a96d6fbabb327d",
+  "navigation_sha256": "6925616e1466a19a2614a78d8144c749e0caf78362386345bfd2469a3f56402d",
+  "source_sha256": "d7cd35c82efd1a67fbdb2eb5363485e274766db2e7e33544abe7ae407c20e200"
+}

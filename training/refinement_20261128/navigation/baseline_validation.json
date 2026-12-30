@@ -1,0 +1,70 @@
+{
+  "episodes": 6,
+  "successes": 6,
+  "falls": 0,
+  "success_rate": 1.0,
+  "mean_return": 26.01051447535997,
+  "mean_seconds": 19.36666666666667,
+  "rows": [
+    {
+      "seed": 10000,
+      "return": 25.490770185481153,
+      "steps": 114,
+      "success": true,
+      "fallen": false,
+      "timeout": false,
+      "seconds": 22.8,
+      "stable_steps": 3
+    },
+    {
+      "seed": 10001,
+      "return": 26.53498846434364,
+      "steps": 64,
+      "success": true,
+      "fallen": false,
+      "timeout": false,
+      "seconds": 12.8,
+      "stable_steps": 3
+    },
+    {
+      "seed": 10002,
+      "return": 25.80426814303465,
+      "steps": 49,
+      "success": true,
+      "fallen": false,
+      "timeout": false,
+      "seconds": 9.8,
+      "stable_steps": 3
+    },
+    {
+      "seed": 10003,
+      "return": 25.56056871226901,
+      "steps": 112,
+      "success": true,
+      "fallen": false,
+      "timeout": false,
+      "seconds": 22.400000000000002,
+      "stable_steps": 3
+    },
+    {
+      "seed": 10004,
+      "return": 26.38540662309328,
+      "steps": 82,
+      "success": true,
+      "fallen": false,
+      "timeout": false,
+      "seconds": 16.4,
+      "stable_steps": 3
+    },
+    {
+      "seed": 10005,
+      "return": 26.287084723938076,
+      "steps": 160,
+      "success": true,
+      "fallen": false,
+      "timeout": false,
+      "seconds": 32.0,
+      "stable_steps": 3
+    }
+  ]
+}

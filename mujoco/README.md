@@ -6,7 +6,7 @@ This folder contains the current MuJoCo prototype for Midori, a four-legged spid
 
 ## Run
 
-Run commands from the repository root (`D:\midori`):
+Run commands from the repository root.
 
 ```powershell
 uv sync
@@ -50,6 +50,7 @@ The Drive panel uses hold-to-move controls:
 - The arrow keys and WASD do the same while the Tkinter control window has keyboard focus. Releasing the key stops that motion.
 - Stop ends the gait and returns to the manual slider pose captured when movement began.
 - Stop and return to standing pose explicitly sets all joint targets to the model's default standing pose.
+- Leaving the control window releases held movement keys. Manual wave recording requires a settled robot with policy and virtual balance assist switched off. The controls keep those settings fixed during the demonstration.
 
 The standing pose splays the femurs away from the chassis and points the tibias down to the floor, giving the robot a low, crab-like stance. The default viewer camera is set to show the legs from above and from one side.
 
@@ -86,9 +87,20 @@ The robot has four legs and no separate arm, so the first greeting prototype use
 uv run python mujoco/phase2_wave_demo.py --duration 24
 ```
 
-The other three legs remain at the standing joint targets while the front-left leg lifts and sweeps. This script is a scripted reference motion for checking tripod support and joint clearance. It is not learned, does not detect people, and is not ready for the physical robot. Once the simulation motion is stable, record successful wave demonstrations and train a wave skill that accepts an explicit greeting request. Person detection can be connected later through the camera.
+The front-left waving leg keeps its femur at the standing -32-degree angle and uses only its coxa yaw and tibia/knee pitch for the gesture. The diagonal rear-right leg eases down to a support pose near -48 degrees femur and 4 degrees tibia/knee; the front-right and rear-left legs remain at their standing targets. This script is a scripted reference motion for checking the anchor, wave shape, and joint clearance. It is not learned, does not detect people, and is not ready for the physical robot.
 
-Climbing is a separate follow-on task: add randomized low obstacles to the MuJoCo scene, expose obstacle-relative distance and height to the policy, and train a stepping skill in gradually harder terrain. Keep the flat-ground navigation checkpoint as the baseline while developing that environment.
+The separate `skill_envs.py` module adds PPO tasks for wave refinement and low-block climbing. The wave task controls the two waving joints while the diagonal support leg follows the demonstrated anchor pose. The climbing task puts a randomized 2–5.5 cm box farther along the path and gives PPO four selectable swing-foot clearances from 3–7 cm while a forward crawl runs. The obstacle is hidden off-scene in ordinary simulation and navigation runs.
+
+Train and view the skills independently:
+
+```powershell
+uv run python training/train_skill_ppo.py --skill wave --timesteps 30000 --envs 1 --eval-freq 3000 --eval-episodes 5
+uv run python training/play_skill_ppo.py --skill wave --model training/skills_ppo/wave/best/best_model.zip --episodes 3
+uv run python training/train_skill_ppo.py --skill climb --max-obstacle-height-m 0.03 --timesteps 50000 --envs 1 --eval-freq 5000 --eval-episodes 5
+uv run python training/play_skill_ppo.py --skill climb --model training/skills_ppo/climb_straight/best/best_model.zip --episodes 3
+```
+
+These are separate CPU PPO policies. Wave PPO tracks a phase-conditioned smooth two-joint gesture while receiving rewards for support contacts and an upright body; it uses the recorded pose convention, not raw CSV playback yet. Climb PPO observes body-relative obstacle distance and height, keeps the crawl moving forward, and learns which step clearance carries the robot across the block without falling. The climb height limit starts at 3 cm; increase it to 4 cm and then 5.5 cm only after the current stage regularly clears the obstacle upright. Start with the small runs above and inspect evaluation success before increasing training. Neither policy is a physical-servo controller or camera-guided system.
 
 Start a small local PPO pilot from the repository root:
 
@@ -106,7 +118,9 @@ This remains an initial simulator gait, not a calibrated physical-robot controll
 
 ## Recording dataset episodes
 
-The controller records only when an episode is started from the `Dataset episode capture` panel. Select a task, select the result at the end, press `Start episode`, demonstrate the task with the hold-to-move controls, then press `End episode and save`. Use one episode for one short task attempt; for example, select `walk_forward`, record a short forward command and release, then mark its outcome.
+The controller records only when an episode is started from the `Dataset episode capture` panel. Select a task, select the result at the end, press `Start episode`, demonstrate the task with the controls, then press `End episode and save`. Use one episode for one short task attempt; for example, select `walk_forward`, record a short forward command and release, then mark its outcome.
+
+For one manual wave example, select `wave_greeting`, leave the trained policy and balance assist off, and start recording before changing the joint sliders. Use the front-left leg as the waving leg and the diagonally opposite rear-right leg as its support anchor. First angle the rear-right leg down into support, then lift and flex the front-left leg and sweep its coxa yaw gently side to side. Keep the other two feet planted as much as possible. End and save the episode when the sequence is complete. The CSV records slider targets as `manual_joint_slider` labels and marks stationary-mode samples as `manual_pose`; this keeps the demonstration distinct from scripted crawl targets.
 
 Each episode is saved to its own folder:
 
@@ -124,7 +138,7 @@ The `logs/` folder is ignored by Git so run data is not accidentally committed. 
 
 ### First pilot collection
 
-Start with five short episodes for each of `stand_balance`, `walk_forward`, `walk_backward`, `turn_left`, and `turn_right` (25 episodes total). Keep each attempt around 5–10 simulated seconds. Select one task before recording, start the episode, issue only that task with the hold controls, release to stop, select the correct outcome, and save. Use `mixed_command_sequence` only after the single-command episodes look correct. Do not discard a fall or bad turn; mark its outcome so it can be filtered or studied later.
+Start with five short episodes for each of `stand_balance`, `walk_forward`, `walk_backward`, `turn_left`, and `turn_right` (25 episodes total). Keep each attempt around 5–10 simulated seconds. Select one task before recording, start the episode, issue only that task with the hold controls, release to stop, select the correct outcome, and save. Use `mixed_command_sequence` only after the single-command episodes look correct. Record `wave_greeting` separately with the manual joint sliders. Do not discard a fall or bad turn; mark its outcome so it can be filtered or studied later.
 
 Inspect a few CSVs before collecting more: episode time should increase in 0.02-second steps, command events should align with the intended controls, target and actual angles should differ only when the simulated joint lags, and foot-contact flags should change as feet lift and land. At 50 Hz, five seconds gives about 250 rows. The first pilot validates recording and labels; it is not yet enough to claim a robust trained policy.
 
@@ -169,7 +183,10 @@ The intended later project is a multimodal language model, approximately 150 mil
 5. Investigate physics-informed neural networks or other physics-aware methods for predicting dynamics and constraining action selection.
 6. Build a phone-to-ESP32 interface with an explicit command protocol, telemetry, and limits on allowed servo commands.
 
-These are plans, not implemented features. There is currently no multimodal model, custom dataset, pretraining run, SFT or RL pipeline, physics-informed network, mobile inference app, or ESP32 communication code in this folder. The 150M parameter size and 5B token estimate are preliminary project targets; architecture, data rights and quality, compute, evaluation, and deployment performance still need to be worked out.
+The [training tools](../training/README.md) already implement PPO and a
+physics-informed locomotion network. The 150M model and 5B token estimate
+remain preliminary targets. Mobile inference, ESP32 communication and
+hardware calibration are still open.
 
 ## Current simulator preview
 
@@ -183,4 +200,4 @@ The screenshot below shows the updated STL-based model in its standing pose. It 
 2. Calibrate each simulated joint's zero direction and range against the assembled robot.
 3. Refine the collision hulls and test floor contact with the measured assembled mass.
 4. Compare each motion log with real ESP32 telemetry after that interface exists.
-5. Define repeatable simulation and hardware evaluation tasks before using reinforcement learning.
+5. Compare the existing seeded simulator evaluations with measured hardware trials.

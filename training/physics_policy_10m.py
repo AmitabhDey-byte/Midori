@@ -75,13 +75,18 @@ def read_episode(csv_path: Path, metadata=None):
     with csv_path.open(newline='', encoding='utf-8') as f:
         rows = list(csv.DictReader(f))
     rows.sort(key=lambda r: int(r['step_index']))
+    if any(int(b['step_index']) != int(a['step_index']) + 1 for a, b in zip(rows, rows[1:])):
+        raise ValueError(f"Missing or duplicate steps in {csv_path}")
     xs, ys, vs, contacts, zvel, target_valid = [], [], [], [], [], []
     for r in rows:
         command = str(r['movement_mode']).lower()
         if command not in COMMANDS:
-            continue
+            raise ValueError(f"Unsupported motion {command!r} in {csv_path}")
         q = np.array([float(r[f'root_quat_{a}']) for a in 'wxyz'], dtype=np.float32)
-        q /= max(float(np.linalg.norm(q)), 1e-8)
+        norm = float(np.linalg.norm(q))
+        if not math.isfinite(norm) or norm < 1e-8:
+            raise ValueError(f"Invalid orientation in {csv_path}")
+        q /= norm
         roll, pitch = quaternion_roll_pitch(q)
         actual = np.array([float(r[f'actual_{j}_deg']) for j in JOINTS], dtype=np.float32)
         joint_vel = np.array([float(r[f'actual_{j}_vel_degps']) for j in JOINTS], dtype=np.float32)
@@ -99,6 +104,8 @@ def read_episode(csv_path: Path, metadata=None):
         xs.append(np.concatenate([command_onehot, actual_norm, joint_vel / 360.0, body,
                                   np.asarray(feet, dtype=np.float32), contact]))
         target = np.array([float(r[f'target_{j}_deg']) for j in JOINTS], dtype=np.float32)
+        if not np.isfinite(target).all() or not np.isfinite(xs[-1]).all():
+            raise ValueError(f"Non-finite observations or targets in {csv_path}")
         ys.append(np.clip(2 * (target - ANGLE_LIMITS_DEG[:, 0]) /
                           (ANGLE_LIMITS_DEG[:, 1] - ANGLE_LIMITS_DEG[:, 0]) - 1, -1, 1))
         target_valid.append(is_teacher_label(r, metadata))
@@ -117,6 +124,9 @@ def read_episode(csv_path: Path, metadata=None):
 
 
 def split_episodes(episodes, seed=41):
+    ids = [ep['id'] for ep in episodes]
+    if len(set(ids)) != len(ids):
+        raise ValueError("Duplicate episode ID. Check for copies in flat and nested datasets.")
     rng = random.Random(seed)
     by_task = {c: [] for c in COMMANDS}
     for ep in episodes:
@@ -135,6 +145,23 @@ def split_episodes(episodes, seed=41):
         val.extend(task_eps[n-nt-nv:n-nt])
         test.extend(task_eps[n-nt:])
     return train, val, test
+
+
+def checkpoint_split(episodes, manifest):
+    """Resolve held-out IDs even if the dataset has been moved, reordered or extended."""
+    if manifest is None:
+        return split_episodes(episodes, seed=41)
+    indexed = {ep['id']: ep for ep in episodes}
+    if len(indexed) != len(episodes):
+        raise ValueError("Duplicate episode ID in the evaluation dataset")
+    groups = [manifest[name] for name in ('train', 'validation', 'test')]
+    ids = [key for group in groups for key in group]
+    if len(set(ids)) != len(ids) or not all(groups):
+        raise ValueError("Checkpoint splits must be disjoint and nonempty")
+    missing = set(ids) - indexed.keys()
+    if missing:
+        raise ValueError(f"Evaluation dataset is missing {len(missing)} checkpoint episodes")
+    return tuple([indexed[key] for key in group] for group in groups)
 
 
 class TemporalPhysicsPolicy(nn.Module):
@@ -189,8 +216,6 @@ class WindowDataset(Dataset):
         seq = ep[start:t+1]
         if len(seq) < self.context:
             seq = np.concatenate([np.repeat(seq[:1], self.context-len(seq), axis=0), seq])
-        e = self.episodes_data[ep_i] if hasattr(self, 'episodes_data') else None
-
         return (torch.from_numpy(seq), torch.from_numpy(self.targets[ep_i][t]),
                 torch.from_numpy(self.targets[ep_i][max(t-1, 0)]),
                 torch.from_numpy(self.velocities[ep_i][t+1]),
@@ -204,7 +229,6 @@ def attach_labels(dataset, episodes):
     dataset.velocities = [e['v'] for e in episodes]
     dataset.contacts = [e['contact'] for e in episodes]
     dataset.zvels = [e['zvel'] for e in episodes]
-    dataset.episodes_data = episodes
     return dataset
 
 
@@ -222,10 +246,12 @@ def main():
     ap.add_argument('--episodes', type=Path, required=True)
     ap.add_argument('--output', type=Path, default=Path('midori-output'))
     ap.add_argument('--mass-kg', type=float, default=0.828,
-                    help='total simulated robot mass; replace with MuJoCo model body_mass.sum()')
+                    help='robot mass only: use model.body_subtreemass[chassis_body_id], excluding scene obstacles')
     ap.add_argument('--epochs', type=int, default=80)
     ap.add_argument('--batch-size', type=int, default=256)
     args = ap.parse_args()
+    if min(args.epochs, args.batch_size) < 1 or not math.isfinite(args.mass_kg) or args.mass_kg <= 0:
+        ap.error("Provide positive epochs, batch size and a finite positive robot mass")
     seed = 41
     random.seed(seed); np.random.seed(seed); torch.manual_seed(seed)
     gpu_count = torch.cuda.device_count() if torch.cuda.is_available() else 0
@@ -267,7 +293,8 @@ def main():
         if task not in COMMANDS:
             continue
         d = read_episode(csv_path, meta)
-        d.update({'id': meta.get('episode_id', meta_path.parent.name), 'task': task})
+        fallback_id = meta_path.name.removesuffix('_episode.json') if meta_path.name != 'episode.json' else meta_path.parent.name
+        d.update({'id': meta.get('episode_id') or fallback_id, 'task': task})
         if len(d['x']) < 2:
             continue
         teacher_rows = int(d['target_label_valid'].sum())
@@ -281,6 +308,8 @@ def main():
     if len(episodes) < 12:
         raise RuntimeError(f'Only {len(episodes)} usable success episodes found. Audit: {audit}')
     train_eps, val_eps, test_eps = split_episodes(episodes, seed)
+    split_ids = {name: [ep['id'] for ep in group] for name, group in
+                 [('train', train_eps), ('validation', val_eps), ('test', test_eps)]}
     x_train = np.concatenate([e['x'] for e in train_eps])
     mean = x_train.mean(0).astype(np.float32)
     std = np.maximum(x_train.std(0), 1e-4).astype(np.float32)
@@ -341,16 +370,20 @@ def main():
             scaler.scale(loss).backward(); scaler.unscale_(optimizer)
             nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             scaler.step(optimizer); scaler.update(); epoch_losses.append(float(loss.detach()))
-        model.eval(); vals=[]
+        model.eval(); validation_loss = 0.0
         with torch.no_grad():
             for xb, yb, yprev, vnext, vnow, contact, znow in val_loader:
                 xb, yb = xb.to(device), yb.to(device)
                 vnext, vnow, contact = vnext.to(device), vnow.to(device), contact.to(device)
                 action, pred_v, pred_force, action_delta = model(xb)
-                vals.append(float((nn.functional.smooth_l1_loss(action, yb) +
-                                   .20*nn.functional.smooth_l1_loss(pred_v, vnext) +
-                                   .10*physics_loss(pred_v, pred_force, vnow, contact, znow.to(device), args.mass_kg)).item()))
-        val = float(np.mean(vals)); tr = float(np.mean(epoch_losses))
+                batch_loss = (nn.functional.smooth_l1_loss(action, yb) +
+                              .20*nn.functional.smooth_l1_loss(pred_v, vnext) +
+                              .10*physics_loss(pred_v, pred_force, vnow, contact, znow.to(device), args.mass_kg))
+                validation_loss += float(batch_loss.item()) * len(xb)
+        val = validation_loss / len(val_loader.dataset)
+        tr = float(np.mean(epoch_losses))
+        if not math.isfinite(val) or not math.isfinite(tr):
+            raise RuntimeError(f"Non-finite loss at epoch {epoch}")
         history.append({'epoch': epoch, 'train_loss': tr, 'val_loss': val})
         print(f'epoch {epoch:03d} train {tr:.5f} val {val:.5f} elapsed {time.time()-started:.0f}s')
         if val < best:
@@ -364,7 +397,7 @@ def main():
                         'body_mass_kg': args.mass_kg, 'physics': 'vertical_newton_contact_residual',
                         'training_parallel_backend': parallel_backend,
                         'training_gpu_count': gpu_count,
-                        'feature_count': FEATURE_COUNT}, output/'best_policy_10m.pt')
+                        'episode_split': split_ids, 'feature_count': FEATURE_COUNT}, output/'best_policy_10m.pt')
         else:
             stale += 1
             if stale >= 10:
@@ -379,7 +412,7 @@ def main():
             pred, _, _, _ = model(xb)
             scale = torch.as_tensor((ANGLE_LIMITS_DEG[:,1]-ANGLE_LIMITS_DEG[:,0])/2, device=device)
             maes.extend(((pred-yb).abs()*scale).mean(dim=1).cpu().tolist())
-    summary = {'dataset_audit': audit, 'episodes_total_success': len(episodes),
+    summary = {'dataset_audit': audit, 'episode_split': split_ids, 'episodes_total_success': len(episodes),
                'episodes_train':len(train_eps),'episodes_validation':len(val_eps),'episodes_test':len(test_eps),
                'parameter_count':params,'body_mass_kg':args.mass_kg,'physics_residual':'m*az = sum(contact Fz) - m*g',
                'device':str(device),'gpu_count':gpu_count,'gpu_names':gpu_names,

@@ -43,6 +43,10 @@
       <geom name="rl_goal_beacon_visual" type="sphere" pos="0 0 0.075" size="0.018" rgba="0.98 0.48 0.08 0.9"/>
     </body>
 
+    <body name="rl_climb_obstacle" mocap="true" pos="0 0 5">
+      <geom class="contact" name="rl_climb_obstacle_geom" type="box" size="0.08 1.25 0.025" rgba="0.84 0.34 0.15 0.9"/>
+    </body>
+
     <body name="chassis" pos="0 0 0.12">
       <freejoint name="root"/>
 

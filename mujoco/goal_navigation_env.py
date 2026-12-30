@@ -64,6 +64,7 @@ class MidoriGoalNavigationEnv(gym.Env):
         render_mode: str | None = None,
         frame_skip: int = 10,
         episode_seconds: float = 60.0,
+        shared_world=None,
     ):
         super().__init__()
         if render_mode not in (None, "human"):
@@ -72,8 +73,11 @@ class MidoriGoalNavigationEnv(gym.Env):
             raise ValueError("frame_skip must be at least 1")
 
         self.model_path = Path(model_path).resolve()
-        self.model = mujoco.MjModel.from_xml_path(str(self.model_path))
-        self.data = mujoco.MjData(self.model)
+        if shared_world is None:
+            self.model = mujoco.MjModel.from_xml_path(str(self.model_path))
+            self.data = mujoco.MjData(self.model)
+        else:
+            self.model, self.data = shared_world
         self.render_mode = render_mode
         self.frame_skip = int(frame_skip)
         self.action_repeat = 10
@@ -110,6 +114,7 @@ class MidoriGoalNavigationEnv(gym.Env):
         self.actuator_joint_ids = [
             self.joint_ids[name] for name in self.joint_names
         ]
+        self.control_limits = gait.control_limits(self.model, self.actuator_ids)
         if len(self.actuator_joint_ids) != 12:
             raise RuntimeError(f"Expected 12 servo actuators, found {len(self.actuator_joint_ids)}")
         self.joint_qpos_addresses = [
@@ -254,7 +259,7 @@ class MidoriGoalNavigationEnv(gym.Env):
             self.prepare_from_pose = None
             self.blend_start = None
 
-    def _joint_targets(self) -> dict[str, float]:
+    def _joint_targets(self, foot_lift_metres=None, stride_metres=None) -> dict[str, float]:
         if self.current_command == "stop":
             return gait.crawl_targets(0.0, "stop")
         if self.prepare_started_at is not None:
@@ -307,6 +312,8 @@ class MidoriGoalNavigationEnv(gym.Env):
             self.gait_base_pose,
             blend,
             self.stance_corrections,
+            foot_lift_metres,
+            stride_metres,
         )
 
     def _observation(self) -> np.ndarray:
@@ -370,9 +377,11 @@ class MidoriGoalNavigationEnv(gym.Env):
             options.get("start_xy", self.np_random.uniform(-0.12, 0.12, size=2)),
             dtype=np.float64,
         )
-        if start_xy.shape != (2,) or np.any(np.abs(start_xy) > 0.3):
+        if start_xy.shape != (2,) or not np.isfinite(start_xy).all() or np.any(np.abs(start_xy) > 0.3):
             raise ValueError("start_xy must contain two coordinates within 0.3 m of arena center")
         yaw = float(options.get("start_yaw", self.np_random.uniform(-math.pi, math.pi)))
+        if not math.isfinite(yaw):
+            raise ValueError("start_yaw must be finite")
         qadr = self.root_qpos_address
         self.data.qpos[qadr:qadr + 3] = [start_xy[0], start_xy[1], ROOT_STAND_HEIGHT_M]
         self.data.qpos[qadr + 3:qadr + 7] = [
@@ -388,15 +397,16 @@ class MidoriGoalNavigationEnv(gym.Env):
             else:
                 angle = 0.0
             self.data.qpos[self.joint_qpos_addresses[actuator_index]] = angle
-            self.data.ctrl[actuator_index] = angle
+            self.data.ctrl[self.actuator_ids[joint_name]] = angle
 
         if "goal_xy" in options:
             goal_xy = np.asarray(options["goal_xy"], dtype=np.float32)
-            if goal_xy.shape != (2,) or np.any(np.abs(goal_xy) > GOAL_SAMPLING_LIMIT_M):
+            if (goal_xy.shape != (2,) or not np.isfinite(goal_xy).all()
+                    or np.any(np.abs(goal_xy) > GOAL_SAMPLING_LIMIT_M)):
                 raise ValueError("goal_xy must contain two coordinates within the 1.2 m goal area")
             if np.linalg.norm(goal_xy - start_xy) < 0.25:
                 raise ValueError("goal_xy must be at least 0.25 m from start_xy")
-            self.goal_xy = goal_xy
+            self.goal_xy = goal_xy.copy()
         else:
             self.goal_xy = self._sample_goal(start_xy.astype(np.float32))
 
@@ -429,15 +439,14 @@ class MidoriGoalNavigationEnv(gym.Env):
         return observation, info
 
     def step(self, action):
-        command_index = int(np.asarray(action).item())
-        if command_index < 0 or command_index >= len(RL_COMMANDS):
+        if isinstance(action, bool) or not self.action_space.contains(action):
             raise ValueError(f"Action must be an integer from 0 to {len(RL_COMMANDS) - 1}")
-        command = RL_COMMANDS[command_index]
+        command = RL_COMMANDS[int(action)]
         switched_command = command != self.current_command
         self._select_command(command)
         for _ in range(self.action_repeat):
-            targets = self._joint_targets()
-            self.last_targets = dict(targets)
+            targets = gait.bounded_targets(self._joint_targets(), self.control_limits)
+            self.last_targets = targets
             for name, target in targets.items():
                 self.data.ctrl[self.actuator_ids[name]] = target
             for _ in range(self.frame_skip):
