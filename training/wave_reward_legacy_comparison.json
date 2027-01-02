@@ -1,0 +1,387 @@
+{
+  "historical_commit": "53ae93d9555e3dade45f45ae2b879823892c4c25",
+  "reward_version": "stable_completion_v1",
+  "checkpoint_sha256": "61646b38ea548e6aff8bd9a482162bac73a334610f1453d972be93730aebc089",
+  "seed_start": 94000,
+  "episodes_per_policy": 20,
+  "policies": {
+    "learned": {
+      "successes": 20,
+      "mean_return": 177.7313684948833,
+      "rows": [
+        {
+          "seed": 94000,
+          "return": 178.22698763926317,
+          "success": true,
+          "fallen": false
+        },
+        {
+          "seed": 94001,
+          "return": 177.82106985410127,
+          "success": true,
+          "fallen": false
+        },
+        {
+          "seed": 94002,
+          "return": 177.50034779617894,
+          "success": true,
+          "fallen": false
+        },
+        {
+          "seed": 94003,
+          "return": 177.66793981560932,
+          "success": true,
+          "fallen": false
+        },
+        {
+          "seed": 94004,
+          "return": 177.559535261762,
+          "success": true,
+          "fallen": false
+        },
+        {
+          "seed": 94005,
+          "return": 177.68535761638702,
+          "success": true,
+          "fallen": false
+        },
+        {
+          "seed": 94006,
+          "return": 177.58880545700424,
+          "success": true,
+          "fallen": false
+        },
+        {
+          "seed": 94007,
+          "return": 178.07061780581844,
+          "success": true,
+          "fallen": false
+        },
+        {
+          "seed": 94008,
+          "return": 177.58879572726005,
+          "success": true,
+          "fallen": false
+        },
+        {
+          "seed": 94009,
+          "return": 178.06984046183848,
+          "success": true,
+          "fallen": false
+        },
+        {
+          "seed": 94010,
+          "return": 177.95935912015062,
+          "success": true,
+          "fallen": false
+        },
+        {
+          "seed": 94011,
+          "return": 177.7959872845292,
+          "success": true,
+          "fallen": false
+        },
+        {
+          "seed": 94012,
+          "return": 178.27413796220878,
+          "success": true,
+          "fallen": false
+        },
+        {
+          "seed": 94013,
+          "return": 177.00906825071365,
+          "success": true,
+          "fallen": false
+        },
+        {
+          "seed": 94014,
+          "return": 177.55345079905243,
+          "success": true,
+          "fallen": false
+        },
+        {
+          "seed": 94015,
+          "return": 177.30163320042692,
+          "success": true,
+          "fallen": false
+        },
+        {
+          "seed": 94016,
+          "return": 178.4186343333958,
+          "success": true,
+          "fallen": false
+        },
+        {
+          "seed": 94017,
+          "return": 176.88560627451096,
+          "success": true,
+          "fallen": false
+        },
+        {
+          "seed": 94018,
+          "return": 178.1497480059133,
+          "success": true,
+          "fallen": false
+        },
+        {
+          "seed": 94019,
+          "return": 177.50044723154187,
+          "success": true,
+          "fallen": false
+        }
+      ]
+    },
+    "idle_joints": {
+      "successes": 0,
+      "mean_return": 108.5161115414372,
+      "rows": [
+        {
+          "seed": 94000,
+          "return": 109.00768580901398,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94001,
+          "return": 109.00712697087785,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94002,
+          "return": 108.40529431753585,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94003,
+          "return": 108.20560196898649,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94004,
+          "return": 108.40483164261019,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94005,
+          "return": 109.00454070728054,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94006,
+          "return": 108.20755079551193,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94007,
+          "return": 108.40597683050532,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94008,
+          "return": 108.60761952019607,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94009,
+          "return": 108.20608675320993,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94010,
+          "return": 108.8051207492578,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94011,
+          "return": 108.40483692328868,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94012,
+          "return": 108.80607019009403,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94013,
+          "return": 108.00659262701822,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94014,
+          "return": 108.20554536547662,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94015,
+          "return": 109.20763665578923,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94016,
+          "return": 108.40744490773912,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94017,
+          "return": 108.40648721899709,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94018,
+          "return": 108.60472264781339,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94019,
+          "return": 108.00545822754178,
+          "success": false,
+          "fallen": false
+        }
+      ]
+    },
+    "fixed_raised_leg": {
+      "successes": 0,
+      "mean_return": 91.8597384374384,
+      "rows": [
+        {
+          "seed": 94000,
+          "return": 91.79973914662081,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94001,
+          "return": 91.82138320324731,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94002,
+          "return": 91.90872386748693,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94003,
+          "return": 91.88263282188444,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94004,
+          "return": 91.89911806735994,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94005,
+          "return": 91.90719782573552,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94006,
+          "return": 91.81601409232236,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94007,
+          "return": 91.86101888496017,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94008,
+          "return": 91.8146075451395,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94009,
+          "return": 91.85633684394546,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94010,
+          "return": 91.89058506260278,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94011,
+          "return": 91.8982997805908,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94012,
+          "return": 91.86903664903294,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94013,
+          "return": 91.8440513800502,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94014,
+          "return": 91.8867878514489,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94015,
+          "return": 91.79939815085352,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94016,
+          "return": 91.80650929962715,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94017,
+          "return": 91.8461101685275,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94018,
+          "return": 91.89848460211257,
+          "success": false,
+          "fallen": false
+        },
+        {
+          "seed": 94019,
+          "return": 91.88873350521936,
+          "success": false,
+          "fallen": false
+        }
+      ]
+    }
+  }
+}

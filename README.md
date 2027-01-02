@@ -62,6 +62,11 @@ schema. The [training guide](training/README.md) covers PPO, the separate
 10M imitation model and evaluation. Local recordings, model exports and
 intermediate checkpoints stay outside Git.
 
+The [technical interview guide](docs/INTERVIEW_GUIDE.md) collects the model
+sizes, data, equations, reward-hacking experiments and common interview
+questions. The current reward audit and its reproducible commands are in the
+[training guide](training/README.md#reward-and-evaluation-audit).
+
 **Hardware status** — The MuJoCo model uses estimated masses, joint pivots
 and actuator parameters. The project does not drive physical servos. The
 [measurement checklist](mujoco/robot_spec.md) describes the calibration

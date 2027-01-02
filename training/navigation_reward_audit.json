@@ -1,0 +1,785 @@
+{
+  "skill": "navigation",
+  "reward_version": "stable_completion_v1",
+  "checkpoint": "training/refinement_20261128/navigation/best_model.zip",
+  "checkpoint_sha256": "6925616e1466a19a2614a78d8144c749e0caf78362386345bfd2469a3f56402d",
+  "seed_start": 94000,
+  "episodes_per_policy": 8,
+  "front_recovery": false,
+  "policies": {
+    "learned": {
+      "episodes": 8,
+      "successes": 7,
+      "timeouts": 1,
+      "falls": 0,
+      "success_rate": 0.875,
+      "boundary_exits": 0,
+      "mean_return": 23.01590854106763,
+      "mean_seconds": 27.125000000000004,
+      "reward_audit": {
+        "successful_min_return": 26.325208612886577,
+        "failed_max_return": -4.133215438863029,
+        "positive_return_failures": 0,
+        "failed_outranks_success_pairs": 0,
+        "successful_min_discounted_return": 5.700828437282231,
+        "failed_max_discounted_return": 0.0602136161750664,
+        "positive_discounted_return_failures": 1,
+        "discounted_failed_outranks_success_pairs": 0
+      },
+      "rows": [
+        {
+          "seed": 94000,
+          "return": 26.325208612886577,
+          "steps": 45,
+          "success": true,
+          "fallen": false,
+          "discounted_return": 17.11586947680029,
+          "reward_terms": {
+            "progress": 1.785208612886576,
+            "time": -0.45000000000000023,
+            "switch": -0.01,
+            "terminal": 25.0
+          },
+          "terminated": true,
+          "truncated": false,
+          "timeout": false,
+          "seconds": 9.0,
+          "stable_steps": 3,
+          "out_of_bounds": false,
+          "goal_distance_m": 0.12252250311844577
+        },
+        {
+          "seed": 94001,
+          "return": 26.486222431188885,
+          "steps": 75,
+          "success": true,
+          "fallen": false,
+          "discounted_return": 12.78047736928851,
+          "reward_terms": {
+            "progress": 2.286222431188886,
+            "time": -0.7500000000000004,
+            "switch": -0.049999999999999996,
+            "terminal": 25.0
+          },
+          "terminated": true,
+          "truncated": false,
+          "timeout": false,
+          "seconds": 15.0,
+          "stable_steps": 3,
+          "out_of_bounds": false,
+          "goal_distance_m": 0.09140899814366892
+        },
+        {
+          "seed": 94002,
+          "return": 27.05856557015787,
+          "steps": 157,
+          "success": true,
+          "fallen": false,
+          "discounted_return": 5.700828437282231,
+          "reward_terms": {
+            "progress": 3.668565570157871,
+            "time": -1.5700000000000012,
+            "switch": -0.04,
+            "terminal": 25.0
+          },
+          "terminated": true,
+          "truncated": false,
+          "timeout": false,
+          "seconds": 31.400000000000002,
+          "stable_steps": 3,
+          "out_of_bounds": false,
+          "goal_distance_m": 0.1340168991440385
+        },
+        {
+          "seed": 94003,
+          "return": 26.79001168803155,
+          "steps": 145,
+          "success": true,
+          "fallen": false,
+          "discounted_return": 6.287601572757078,
+          "reward_terms": {
+            "progress": 3.270011688031552,
+            "time": -1.450000000000001,
+            "switch": -0.030000000000000002,
+            "terminal": 25.0
+          },
+          "terminated": true,
+          "truncated": false,
+          "timeout": false,
+          "seconds": 29.0,
+          "stable_steps": 3,
+          "out_of_bounds": false,
+          "goal_distance_m": 0.13572727516636593
+        },
+        {
+          "seed": 94004,
+          "return": 27.471180697701907,
+          "steps": 123,
+          "success": true,
+          "fallen": false,
+          "discounted_return": 8.44342918261087,
+          "reward_terms": {
+            "progress": 3.761180697701907,
+            "time": -1.2300000000000009,
+            "switch": -0.05999999999999999,
+            "terminal": 25.0
+          },
+          "terminated": true,
+          "truncated": false,
+          "timeout": false,
+          "seconds": 24.6,
+          "stable_steps": 3,
+          "out_of_bounds": false,
+          "goal_distance_m": 0.12147153806900125
+        },
+        {
+          "seed": 94005,
+          "return": 27.550990096449635,
+          "steps": 129,
+          "success": true,
+          "fallen": false,
+          "discounted_return": 8.01322800481701,
+          "reward_terms": {
+            "progress": 3.880990096449636,
+            "time": -1.290000000000001,
+            "switch": -0.04,
+            "terminal": 25.0
+          },
+          "terminated": true,
+          "truncated": false,
+          "timeout": false,
+          "seconds": 25.8,
+          "stable_steps": 3,
+          "out_of_bounds": false,
+          "goal_distance_m": 0.12415204413946904
+        },
+        {
+          "seed": 94006,
+          "return": -4.133215438863029,
+          "steps": 300,
+          "success": false,
+          "fallen": false,
+          "discounted_return": 0.0602136161750664,
+          "reward_terms": {
+            "progress": 2.376784561136971,
+            "time": -2.99999999999998,
+            "switch": -0.5100000000000003,
+            "terminal": -3.0
+          },
+          "terminated": false,
+          "truncated": true,
+          "timeout": true,
+          "seconds": 60.0,
+          "stable_steps": 0,
+          "out_of_bounds": false,
+          "goal_distance_m": 0.04360494533385113
+        },
+        {
+          "seed": 94007,
+          "return": 26.57830467098767,
+          "steps": 111,
+          "success": true,
+          "fallen": false,
+          "discounted_return": 8.913999156605145,
+          "reward_terms": {
+            "progress": 2.77830467098767,
+            "time": -1.1100000000000008,
+            "switch": -0.09000000000000001,
+            "terminal": 25.0
+          },
+          "terminated": true,
+          "truncated": false,
+          "timeout": false,
+          "seconds": 22.2,
+          "stable_steps": 3,
+          "out_of_bounds": false,
+          "goal_distance_m": 0.17234898838756385
+        }
+      ],
+      "discount_gamma": 0.99
+    },
+    "idle": {
+      "episodes": 8,
+      "successes": 0,
+      "timeouts": 8,
+      "falls": 0,
+      "success_rate": 0.0,
+      "boundary_exits": 0,
+      "mean_return": -6.000000223643127,
+      "mean_seconds": 60.0,
+      "reward_audit": {
+        "successful_min_return": null,
+        "failed_max_return": -5.99999725884771,
+        "positive_return_failures": 0,
+        "failed_outranks_success_pairs": 0,
+        "successful_min_discounted_return": null,
+        "failed_max_discounted_return": -1.099565584403884,
+        "positive_discounted_return_failures": 0,
+        "discounted_failed_outranks_success_pairs": 0
+      },
+      "rows": [
+        {
+          "seed": 94000,
+          "return": -6.000002971028197,
+          "steps": 300,
+          "success": false,
+          "fallen": false,
+          "discounted_return": -1.0995701440194574,
+          "reward_terms": {
+            "progress": -2.971028217224614e-06,
+            "time": -2.99999999999998,
+            "switch": 0.0,
+            "terminal": -3.0
+          },
+          "terminated": false,
+          "truncated": true,
+          "timeout": true,
+          "seconds": 60.0,
+          "stable_steps": 0,
+          "out_of_bounds": false,
+          "goal_distance_m": 0.5688253990971441
+        },
+        {
+          "seed": 94001,
+          "return": -6.000002031799932,
+          "steps": 300,
+          "success": false,
+          "fallen": false,
+          "discounted_return": -1.0995695774018575,
+          "reward_terms": {
+            "progress": -2.0317999518404406e-06,
+            "time": -2.99999999999998,
+            "switch": 0.0,
+            "terminal": -3.0
+          },
+          "terminated": false,
+          "truncated": true,
+          "timeout": true,
+          "seconds": 60.0,
+          "stable_steps": 0,
+          "out_of_bounds": false,
+          "goal_distance_m": 0.6629651138908782
+        },
+        {
+          "seed": 94002,
+          "return": -5.999999176753886,
+          "steps": 300,
+          "success": false,
+          "fallen": false,
+          "discounted_return": -1.0995677453166108,
+          "reward_terms": {
+            "progress": 8.232460944057607e-07,
+            "time": -2.99999999999998,
+            "switch": 0.0,
+            "terminal": -3.0
+          },
+          "terminated": false,
+          "truncated": true,
+          "timeout": true,
+          "seconds": 60.0,
+          "stable_steps": 0,
+          "out_of_bounds": false,
+          "goal_distance_m": 1.0511580858719827
+        },
+        {
+          "seed": 94003,
+          "return": -5.99999725884771,
+          "steps": 300,
+          "success": false,
+          "fallen": false,
+          "discounted_return": -1.0995658263764683,
+          "reward_terms": {
+            "progress": 2.7411522700582225e-06,
+            "time": -2.99999999999998,
+            "switch": 0.0,
+            "terminal": -3.0
+          },
+          "terminated": false,
+          "truncated": true,
+          "timeout": true,
+          "seconds": 60.0,
+          "stable_steps": 0,
+          "out_of_bounds": false,
+          "goal_distance_m": 0.9532295118861863
+        },
+        {
+          "seed": 94004,
+          "return": -6.000001046497907,
+          "steps": 300,
+          "success": false,
+          "fallen": false,
+          "discounted_return": -1.0995690483222678,
+          "reward_terms": {
+            "progress": -1.04649792742606e-06,
+            "time": -2.99999999999998,
+            "switch": 0.0,
+            "terminal": -3.0
+          },
+          "terminated": false,
+          "truncated": true,
+          "timeout": true,
+          "seconds": 60.0,
+          "stable_steps": 0,
+          "out_of_bounds": false,
+          "goal_distance_m": 1.06176697411896
+        },
+        {
+          "seed": 94005,
+          "return": -6.000001950462359,
+          "steps": 300,
+          "success": false,
+          "fallen": false,
+          "discounted_return": -1.099569968917859,
+          "reward_terms": {
+            "progress": -1.9504623782751196e-06,
+            "time": -2.99999999999998,
+            "switch": 0.0,
+            "terminal": -3.0
+          },
+          "terminated": false,
+          "truncated": true,
+          "timeout": true,
+          "seconds": 60.0,
+          "stable_steps": 0,
+          "out_of_bounds": false,
+          "goal_distance_m": 1.0944000558674727
+        },
+        {
+          "seed": 94006,
+          "return": -5.99999941904829,
+          "steps": 300,
+          "success": false,
+          "fallen": false,
+          "discounted_return": -1.099567033171904,
+          "reward_terms": {
+            "progress": 5.809516898658273e-07,
+            "time": -2.99999999999998,
+            "switch": 0.0,
+            "terminal": -3.0
+          },
+          "terminated": false,
+          "truncated": true,
+          "timeout": true,
+          "seconds": 60.0,
+          "stable_steps": 0,
+          "out_of_bounds": false,
+          "goal_distance_m": 0.6378009403801714
+        },
+        {
+          "seed": 94007,
+          "return": -5.999997934706743,
+          "steps": 300,
+          "success": false,
+          "fallen": false,
+          "discounted_return": -1.099565584403884,
+          "reward_terms": {
+            "progress": 2.065293237762944e-06,
+            "time": -2.99999999999998,
+            "switch": 0.0,
+            "terminal": -3.0
+          },
+          "terminated": false,
+          "truncated": true,
+          "timeout": true,
+          "seconds": 60.0,
+          "stable_steps": 0,
+          "out_of_bounds": false,
+          "goal_distance_m": 0.8669246398111718
+        }
+      ],
+      "discount_gamma": 0.99
+    },
+    "always_forward": {
+      "episodes": 8,
+      "successes": 1,
+      "timeouts": 0,
+      "falls": 0,
+      "success_rate": 0.125,
+      "boundary_exits": 7,
+      "mean_return": -10.326793013576392,
+      "mean_seconds": 30.5,
+      "reward_audit": {
+        "successful_min_return": 26.24806293674041,
+        "failed_max_return": -13.699215765673816,
+        "positive_return_failures": 0,
+        "failed_outranks_success_pairs": 0,
+        "successful_min_discounted_return": 14.85497205471549,
+        "failed_max_discounted_return": -3.1489055968384276,
+        "positive_discounted_return_failures": 0,
+        "discounted_failed_outranks_success_pairs": 0
+      },
+      "rows": [
+        {
+          "seed": 94000,
+          "return": 26.24806293674041,
+          "steps": 59,
+          "success": true,
+          "fallen": false,
+          "discounted_return": 14.85497205471549,
+          "reward_terms": {
+            "progress": 1.8430629367404132,
+            "time": -0.5900000000000003,
+            "switch": -0.005,
+            "terminal": 25.0
+          },
+          "terminated": true,
+          "truncated": false,
+          "timeout": false,
+          "seconds": 11.8,
+          "stable_steps": 3,
+          "out_of_bounds": false,
+          "goal_distance_m": 0.10805892215498646
+        },
+        {
+          "seed": 94001,
+          "return": -13.699215765673816,
+          "steps": 165,
+          "success": false,
+          "fallen": false,
+          "discounted_return": -3.1489055968384276,
+          "reward_terms": {
+            "progress": -2.0442157656738233,
+            "time": -1.6500000000000012,
+            "switch": -0.005,
+            "terminal": -10.0
+          },
+          "terminated": true,
+          "truncated": false,
+          "timeout": false,
+          "seconds": 33.0,
+          "stable_steps": 0,
+          "out_of_bounds": true,
+          "goal_distance_m": 1.174018547359346
+        },
+        {
+          "seed": 94002,
+          "return": -17.45103771503128,
+          "steps": 162,
+          "success": false,
+          "fallen": false,
+          "discounted_return": -5.504036969110966,
+          "reward_terms": {
+            "progress": -5.826037715031303,
+            "time": -1.6200000000000012,
+            "switch": -0.005,
+            "terminal": -10.0
+          },
+          "terminated": true,
+          "truncated": false,
+          "timeout": false,
+          "seconds": 32.4,
+          "stable_steps": 0,
+          "out_of_bounds": true,
+          "goal_distance_m": 2.507667720441332
+        },
+        {
+          "seed": 94003,
+          "return": -18.003776260330394,
+          "steps": 173,
+          "success": false,
+          "fallen": false,
+          "discounted_return": -5.426760892433991,
+          "reward_terms": {
+            "progress": -6.268776260330419,
+            "time": -1.7300000000000013,
+            "switch": -0.005,
+            "terminal": -10.0
+          },
+          "terminated": true,
+          "truncated": false,
+          "timeout": false,
+          "seconds": 34.6,
+          "stable_steps": 0,
+          "out_of_bounds": true,
+          "goal_distance_m": 2.5204242622568587
+        },
+        {
+          "seed": 94004,
+          "return": -15.813668365439261,
+          "steps": 167,
+          "success": false,
+          "fallen": false,
+          "discounted_return": -4.3498240731630045,
+          "reward_terms": {
+            "progress": -4.13866836543928,
+            "time": -1.6700000000000013,
+            "switch": -0.005,
+            "terminal": -10.0
+          },
+          "terminated": true,
+          "truncated": false,
+          "timeout": false,
+          "seconds": 33.4,
+          "stable_steps": 0,
+          "out_of_bounds": true,
+          "goal_distance_m": 2.096433803854298
+        },
+        {
+          "seed": 94005,
+          "return": -14.944349021912348,
+          "steps": 176,
+          "success": false,
+          "fallen": false,
+          "discounted_return": -3.764149194049313,
+          "reward_terms": {
+            "progress": -3.1793490219123655,
+            "time": -1.7600000000000013,
+            "switch": -0.005,
+            "terminal": -10.0
+          },
+          "terminated": true,
+          "truncated": false,
+          "timeout": false,
+          "seconds": 35.2,
+          "stable_steps": 0,
+          "out_of_bounds": true,
+          "goal_distance_m": 1.8892368237299695
+        },
+        {
+          "seed": 94006,
+          "return": -14.463147394539796,
+          "steps": 159,
+          "success": false,
+          "fallen": false,
+          "discounted_return": -3.731705851763196,
+          "reward_terms": {
+            "progress": -2.868147394539806,
+            "time": -1.5900000000000012,
+            "switch": -0.005,
+            "terminal": -10.0
+          },
+          "terminated": true,
+          "truncated": false,
+          "timeout": false,
+          "seconds": 31.8,
+          "stable_steps": 0,
+          "out_of_bounds": true,
+          "goal_distance_m": 1.3548379342530454
+        },
+        {
+          "seed": 94007,
+          "return": -14.487212522424652,
+          "steps": 159,
+          "success": false,
+          "fallen": false,
+          "discounted_return": -3.777877532614295,
+          "reward_terms": {
+            "progress": -2.892212522424664,
+            "time": -1.5900000000000012,
+            "switch": -0.005,
+            "terminal": -10.0
+          },
+          "terminated": true,
+          "truncated": false,
+          "timeout": false,
+          "seconds": 31.8,
+          "stable_steps": 0,
+          "out_of_bounds": true,
+          "goal_distance_m": 1.5899782867406473
+        }
+      ],
+      "discount_gamma": 0.99
+    },
+    "always_turn_left": {
+      "episodes": 8,
+      "successes": 0,
+      "timeouts": 8,
+      "falls": 0,
+      "success_rate": 0.0,
+      "boundary_exits": 0,
+      "mean_return": -5.996231801853545,
+      "mean_seconds": 60.0,
+      "reward_audit": {
+        "successful_min_return": null,
+        "failed_max_return": -5.781779034336718,
+        "positive_return_failures": 0,
+        "failed_outranks_success_pairs": 0,
+        "successful_min_discounted_return": null,
+        "failed_max_discounted_return": -0.9620149987453236,
+        "positive_discounted_return_failures": 0,
+        "discounted_failed_outranks_success_pairs": 0
+      },
+      "rows": [
+        {
+          "seed": 94000,
+          "return": -6.21366024677977,
+          "steps": 300,
+          "success": false,
+          "fallen": false,
+          "discounted_return": -1.1995384366842226,
+          "reward_terms": {
+            "progress": -0.20866024677978734,
+            "time": -2.99999999999998,
+            "switch": -0.005,
+            "terminal": -3.0
+          },
+          "terminated": false,
+          "truncated": true,
+          "timeout": true,
+          "seconds": 60.0,
+          "stable_steps": 0,
+          "out_of_bounds": false,
+          "goal_distance_m": 0.6209897180350367
+        },
+        {
+          "seed": 94001,
+          "return": -6.072177240177359,
+          "steps": 300,
+          "success": false,
+          "fallen": false,
+          "discounted_return": -1.0101171274042877,
+          "reward_terms": {
+            "progress": -0.0671772401773767,
+            "time": -2.99999999999998,
+            "switch": -0.005,
+            "terminal": -3.0
+          },
+          "terminated": false,
+          "truncated": true,
+          "timeout": true,
+          "seconds": 60.0,
+          "stable_steps": 0,
+          "out_of_bounds": false,
+          "goal_distance_m": 0.6797589159852344
+        },
+        {
+          "seed": 94002,
+          "return": -5.781779034336718,
+          "steps": 300,
+          "success": false,
+          "fallen": false,
+          "discounted_return": -1.0471953163715662,
+          "reward_terms": {
+            "progress": 0.22322096566326666,
+            "time": -2.99999999999998,
+            "switch": -0.005,
+            "terminal": -3.0
+          },
+          "terminated": false,
+          "truncated": true,
+          "timeout": true,
+          "seconds": 60.0,
+          "stable_steps": 0,
+          "out_of_bounds": false,
+          "goal_distance_m": 0.9953530502676896
+        },
+        {
+          "seed": 94003,
+          "return": -5.783267165432747,
+          "steps": 300,
+          "success": false,
+          "fallen": false,
+          "discounted_return": -1.0440772314329727,
+          "reward_terms": {
+            "progress": 0.22173283456724135,
+            "time": -2.99999999999998,
+            "switch": -0.005,
+            "terminal": -3.0
+          },
+          "terminated": false,
+          "truncated": true,
+          "timeout": true,
+          "seconds": 60.0,
+          "stable_steps": 0,
+          "out_of_bounds": false,
+          "goal_distance_m": 0.8977969885324435
+        },
+        {
+          "seed": 94004,
+          "return": -5.984802438818139,
+          "steps": 300,
+          "success": false,
+          "fallen": false,
+          "discounted_return": -0.9673098462777029,
+          "reward_terms": {
+            "progress": 0.020197561181841905,
+            "time": -2.99999999999998,
+            "switch": -0.005,
+            "terminal": -3.0
+          },
+          "terminated": false,
+          "truncated": true,
+          "timeout": true,
+          "seconds": 60.0,
+          "stable_steps": 0,
+          "out_of_bounds": false,
+          "goal_distance_m": 1.0567173221990176
+        },
+        {
+          "seed": 94005,
+          "return": -5.969097956043074,
+          "steps": 300,
+          "success": false,
+          "fallen": false,
+          "discounted_return": -0.9620149987453236,
+          "reward_terms": {
+            "progress": 0.035902043956908436,
+            "time": -2.99999999999998,
+            "switch": -0.005,
+            "terminal": -3.0
+          },
+          "terminated": false,
+          "truncated": true,
+          "timeout": true,
+          "seconds": 60.0,
+          "stable_steps": 0,
+          "out_of_bounds": false,
+          "goal_distance_m": 1.085424057262651
+        },
+        {
+          "seed": 94006,
+          "return": -6.077086000820464,
+          "steps": 300,
+          "success": false,
+          "fallen": false,
+          "discounted_return": -1.2575002726209088,
+          "reward_terms": {
+            "progress": -0.07208600082048644,
+            "time": -2.99999999999998,
+            "switch": -0.005,
+            "terminal": -3.0
+          },
+          "terminated": false,
+          "truncated": true,
+          "timeout": true,
+          "seconds": 60.0,
+          "stable_steps": 0,
+          "out_of_bounds": false,
+          "goal_distance_m": 0.6558225858232155
+        },
+        {
+          "seed": 94007,
+          "return": -6.08798433242009,
+          "steps": 300,
+          "success": false,
+          "fallen": false,
+          "discounted_return": -1.2618104508111645,
+          "reward_terms": {
+            "progress": -0.0829843324201125,
+            "time": -2.99999999999998,
+            "switch": -0.005,
+            "terminal": -3.0
+          },
+          "terminated": false,
+          "truncated": true,
+          "timeout": true,
+          "seconds": 60.0,
+          "stable_steps": 0,
+          "out_of_bounds": false,
+          "goal_distance_m": 0.8876712392395094
+        }
+      ],
+      "discount_gamma": 0.99
+    }
+  },
+  "combined_audit": {
+    "successful_min_return": 26.24806293674041,
+    "failed_max_return": -4.133215438863029,
+    "positive_return_failures": 0,
+    "failed_outranks_success_pairs": 0,
+    "successful_min_discounted_return": 5.700828437282231,
+    "failed_max_discounted_return": 0.0602136161750664,
+    "positive_discounted_return_failures": 1,
+    "discounted_failed_outranks_success_pairs": 0
+  }
+}

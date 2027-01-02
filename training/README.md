@@ -1,5 +1,70 @@
 # Midori locomotion training
 
+## Reward and evaluation audit
+
+The current refined wave uses `bounded_gesture_v2`. Positive tracking credit
+is capped at 10 over its eight-second horizon and requires an airborne waving
+foot, two support contacts and closeness to the reference. Contact, loss of
+support, tilt and action changes cost reward. A completed gesture earns 25 and
+a failed gesture earns -25. A finite-horizon gesture terminates the episode
+with its final score instead of asking PPO to bootstrap a continuation value.
+The maximum dense credit is smaller than the failure cost even with the
+existing discount of 0.99. The old policy weights can still be played because
+the observation and action layouts are unchanged.
+
+On the same 20 scenes (seeds 94000–94019), the saved policy completed every
+gesture with both reward versions. Fixed-action baselines failed every run.
+
+| Controller | Successful waves | Previous mean return | Current mean return |
+| --- | ---: | ---: | ---: |
+| Trained wave PPO | 20/20 | 177.73 | 31.20 |
+| Zero action | 0/20 | 108.52 | -23.52 |
+| Fixed raised-leg target | 0/20 | 91.86 | -34.21 |
+
+These returns describe different reward scales. The result demonstrates that
+the new reward separates valid gestures from unsuccessful stationary behavior.
+The [previous scoring](wave_reward_legacy_comparison.json) and
+[current scoring](wave_reward_audit.json) used the same checkpoint and scene
+seeds. No policy weights were updated in these comparisons.
+
+Climbing and course scoring now include the hip collision mounts in full-body
+clearance, latch transient chassis/barrier contact across the 100 physics
+substeps of a course decision and reject attempts to step a finished course
+again. Their versions are `stable_completion_v2` and
+`obstacle_course_steering_v3`. A repeated [20-course regression](course_v3_regression.json)
+preserved the 12/20 original and 18/20 recovery completion counts at seeds
+93000–93019, with no falls. The optional high-step crawl can still complete a
+crossing after meeting the physical stability criteria.
+
+The evaluator sums reward components, checks that they equal the returned
+reward and flags failures that outrank completed tasks. New checkpoint selection
+prioritizes completion, then fewer falls, then fewer boundary exits and finally
+mean return. Equal seeds and the same reward version are essential for comparison.
+
+The [navigation](navigation_reward_audit.json) and
+[course](course_reward_audit.json) reports include deliberately simple
+baselines on seeds 94000–94007. The learned policies completed 7/8 navigation
+tasks and 8/8 courses with recovery. Fixed forward commands reached 1/8
+navigation goals, while the course always-high-clearance baseline completed
+6/8. Partial course progress can still earn positive reward. The audit treats
+this as a diagnostic and checks whether it outranks successful episodes.
+
+At the saved discount of 0.99, the course audit found ten discounted
+failure/success ranking inversions across the 32 rollouts, despite zero raw
+return inversions. Rescoring those exact trajectories at 0.9995 removed all
+ten. Use `--compare-gamma 0.9995` with the audit and `--gamma 0.9995` with
+a new refinement run. The comparison changes scoring of the same trajectories,
+so it does not demonstrate that a newly trained policy is better. Test a new
+candidate on held-out courses before promoting it.
+
+~~~powershell
+uv run --locked python training/audit_rewards.py --skill wave --seed 94000 --episodes 20 --output mujoco/logs/wave_audit.json
+uv run --locked python training/audit_rewards.py --skill course --seed 94000 --episodes 8 --compare-gamma 0.9995 --output mujoco/logs/course_audit.json
+~~~
+
+See the [technical interview guide](../docs/INTERVIEW_GUIDE.md) for the model
+parameter counts, equations, reward design and experimental limitations.
+
 ## Low-barrier recovery benchmark
 
 A quadruped can get both front feet stuck at a barrier before the existing
@@ -178,6 +243,9 @@ time out. Training/test metrics assess actual policy performance separately.
 
 ## PPO refinement with stricter completion rules (28 November 2026)
 
+This section records the original experiments and their historical reward
+versions. The current scoring changes are described in the audit above.
+
 `refine_ppo.py` continues existing PPO checkpoints in `mujoco/refinement_envs.py`.
 The original environments remain available for historical playback. Use
 `play_refined_ppo.py` for these new runs; the ordinary players use older rewards
@@ -212,7 +280,7 @@ count a foot moving briefly past an edge as a completed climb.
   stable decisions near it with at least two supports. Failure keeps the old
   fall/bounds penalties; timeout costs 3.
 
-The runner retains the starting model as a candidate, uses fixed validation
+The original runner retained the starting model as a candidate, used fixed validation
 seeds 10000 onward for checkpoint selection (success rate, then return), and
 compares the selected and starting policies on disjoint held-out seeds 20000
 onward after training. `comparison.json` records individual outcomes; reported
@@ -331,6 +399,14 @@ New 10M checkpoints store train, validation and test episode IDs.
 `analyze_policy_commands.py` uses those IDs even if the dataset is reordered
 or extended. For older checkpoints, including the bundled one, it reconstructs
 the split with seed 41. Use the original episode collection for those reports.
+
+New behavior-cloning runs record `aligned_objective_v2`. The trainer validates
+contiguous timestamps (within one 2 ms physics tick of 20 ms), uses the actual
+interval between consecutive observations in its Newton residual, and calculates
+the same four loss terms with identical weights and Smooth L1 beta for training
+and validation. Legacy logs without timestamps use the nominal interval.
+Train and validation means are weighted by their sample counts. The shipped
+10M checkpoint and reported 80-epoch training results predate this change.
 
 ### Latest checkpoint results
 

@@ -9,7 +9,7 @@ import torch
 from stable_baselines3 import PPO
 
 from refine_ppo import ROOT, evaluate
-from terrain_env import MidoriTerrainEnv
+from terrain_env import VERSION, MidoriTerrainEnv
 
 
 def main():
@@ -25,7 +25,9 @@ def main():
     torch.set_num_threads(1)
     model = PPO.load(args.model, device="cpu")
     seeds = range(args.seed, args.seed + args.episodes)
-    result = {"checkpoint_sha256": hashlib.sha256(args.model.read_bytes()).hexdigest(), "max_height_m": 0.025}
+    result = {"checkpoint_sha256": hashlib.sha256(args.model.read_bytes()).hexdigest(),
+              "reward_version": VERSION, "max_height_m": 0.025,
+              "seed_start": args.seed, "episodes_per_mode": args.episodes}
     for name, enabled in [("baseline", False), ("recovery", True)]:
         def make_env():
             return MidoriTerrainEnv(course=True, max_obstacle_height_m=0.025, front_recovery=enabled)
