@@ -43,6 +43,10 @@ class TerrainTests(unittest.TestCase):
             self.assertEqual(info["is_success"], i == 2)
             self.assertEqual(reward, 40 if i == 2 else 12)
         self.assertEqual(info["completed_obstacles"], 3)
+        with self.assertRaises(RuntimeError):
+            self.env.step(0)
+        self.env.reset(seed=123)
+        self.assertFalse(self.env.episode_finished)
 
     def test_reset_is_reproducible_after_later_segment(self):
         a, info_a = self.env.reset(seed=123, options={"obstacles": 3})

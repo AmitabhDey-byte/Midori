@@ -8,8 +8,11 @@ import numpy as np
 import torch
 
 from evaluate_policy import ROOT, load_checkpoint, run_rollout, start_from_screenshot
-from physics_policy_10m import checkpoint_split, is_teacher_label, read_episode, split_episodes
-from refine_ppo import evaluate
+from physics_policy_10m import (
+    WindowDataset, attach_labels, behavior_cloning_loss, checkpoint_split,
+    is_teacher_label, physics_loss, read_episode, split_episodes,
+)
+from refine_ppo import evaluate, reward_audit, selection_score
 from refinement_envs import RefinedNavigationEnv
 from terrain_env import FRONT_ATTEMPTS_PER_BARRIER, FRONT_STALL_STEPS, MidoriTerrainEnv
 from stable_baselines3 import PPO
@@ -44,6 +47,51 @@ class TrainingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Missing"):
                 read_episode(path)
 
+    def test_contiguous_step_indices_do_not_hide_missing_timestamps(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "state_action.csv"
+            path.write_text("step_index,sim_time_s\n0,0.00\n1,0.04\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "timestamps"):
+                read_episode(path)
+
+    def test_physics_residual_uses_actual_recorded_intervals(self):
+        intervals = torch.tensor([0.018, 0.022])
+        velocities = torch.zeros((2, 18))
+        next_velocity = velocities.clone()
+        next_velocity[:, 2] = -9.81 * intervals
+        contacts = torch.zeros((2, 4))
+        forces = torch.zeros((2, 4))
+        self.assertLess(float(physics_loss(next_velocity, forces, velocities, contacts, intervals, 0.828)), 1e-10)
+        self.assertGreater(float(physics_loss(next_velocity, forces, velocities, contacts,
+                                              torch.full((2,), 0.02), 0.828)), 0.005)
+        episode = {"x": np.zeros((3, 54), dtype=np.float32), "y": np.zeros((3, 12), dtype=np.float32),
+                   "v": np.zeros((3, 18), dtype=np.float32), "contact": np.zeros((3, 4), dtype=np.float32),
+                   "dt": intervals.numpy()}
+        dataset = attach_labels(WindowDataset([episode], np.zeros(54), np.ones(54), 64), [episode])
+        self.assertAlmostEqual(float(dataset[0][-1]), 0.018)
+        self.assertAlmostEqual(float(dataset[1][-1]), 0.022)
+
+    def test_shared_loss_includes_smoothness_and_same_dynamics_beta(self):
+        target = torch.zeros((1, 12))
+        next_velocity = torch.zeros((1, 18))
+        next_velocity[0, 2] = -9.81 * 0.02
+        velocity = torch.zeros((1, 18))
+        intervals = torch.tensor([0.02])
+        contacts = torch.zeros((1, 4))
+        forces = torch.zeros((1, 4))
+        outputs = (target, next_velocity, forces, torch.ones_like(target))
+        loss = behavior_cloning_loss(outputs, target, target, next_velocity, velocity, contacts, intervals, 0.828)
+        self.assertAlmostEqual(float(loss), 0.005 * 0.5, places=6)
+        # beta=0.5 gives 0.25 mean error at |e|=0.5 when all 18 entries differ.
+        predicted = next_velocity + 0.5
+        # Compare against the independently evaluated full expression.
+        expected = (0.20 * torch.nn.functional.smooth_l1_loss(predicted, next_velocity, beta=0.5)
+                    + 0.10 * physics_loss(predicted, forces, velocity, contacts, intervals, 0.828)
+                    + 0.005 * 0.5)
+        loss = behavior_cloning_loss((target, predicted, forces, outputs[3]), target, target,
+                                     next_velocity, velocity, contacts, intervals, 0.828)
+        self.assertAlmostEqual(float(loss), float(expected), places=6)
+
     def test_real_10m_checkpoint_and_teacher_honor_direction(self):
         torch.set_num_threads(1)
         model, checkpoint = load_checkpoint(ROOT / "training/best_policy_10m.pt")
@@ -59,10 +107,24 @@ class TrainingTests(unittest.TestCase):
     def test_completed_wave_is_not_a_failed_timeout(self):
         torch.set_num_threads(1)
         model = PPO.load(ROOT / "training/refinement_20261128/wave/best_model.zip", device="cpu")
-        report = evaluate(model, "wave", 0.025, [20000])
+        report = evaluate(model, "wave", 0.025, [20000], compare_gamma=1.0)
         self.assertEqual(report["successes"], 1)
         self.assertEqual(report["timeouts"], 0)
-        self.assertTrue(report["rows"][0]["truncated"])
+        self.assertTrue(report["rows"][0]["terminated"])
+        self.assertFalse(report["rows"][0]["truncated"])
+        self.assertAlmostEqual(report["rows"][0]["return"], sum(report["rows"][0]["reward_terms"].values()))
+        self.assertAlmostEqual(report["rows"][0]["return"], report["rows"][0]["comparison_discounted_return"])
+        self.assertEqual(report["comparison_gamma"], 1.0)
+
+    def test_reward_audit_and_safety_tiebreak(self):
+        rows = [{"return": 9, "success": True}, {"return": 12, "success": False},
+                {"return": -6, "success": False}, {"return": 15, "success": True}]
+        summary = reward_audit(rows)
+        self.assertEqual(summary["failed_outranks_success_pairs"], 1)
+        self.assertEqual(summary["positive_return_failures"], 1)
+        report = {"success_rate": 0.5, "falls": 0, "boundary_exits": 0, "mean_return": 1}
+        self.assertGreater(selection_score(report), selection_score(report | {"falls": 1, "mean_return": 100}))
+        self.assertGreater(selection_score(report), selection_score(report | {"boundary_exits": 1, "mean_return": 100}))
 
     def test_reject_invalid_navigation_state_and_actions(self):
         env = RefinedNavigationEnv()

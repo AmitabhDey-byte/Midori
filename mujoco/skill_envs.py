@@ -256,6 +256,7 @@ class MidoriClimbSkillEnv(MidoriGoalNavigationEnv):
         self._select_command(command)
         recovering = self.recovery_remaining > 0
         recovery_crawl = self.recovery_crawl_steps > 0 and not recovering
+        chassis_collision = False
         for _ in range(self.action_repeat):
             targets = dict(self.recovery_targets) if recovering else self._joint_targets(
                 max(self.current_clearance, 0.11) if recovery_crawl else self.current_clearance,
@@ -269,13 +270,17 @@ class MidoriClimbSkillEnv(MidoriGoalNavigationEnv):
                 self.data.ctrl[self.actuator_ids[name]] = target
             for _ in range(self.frame_skip):
                 mujoco.mj_step(self.model, self.data)
-                if self.tracked_barrier is not None and not self.barrier_contact:
+                # A collision that ends before the next PPO decision still
+                # matters. Latch both contacts over all physics substeps.
+                if not chassis_collision or (self.tracked_barrier is not None and not self.barrier_contact):
                     for index in range(self.data.ncon):
                         contact = self.data.contact[index]
+                        if ((contact.geom1 == self.obstacle_geom_id and contact.geom2 == self.chassis_geom_id)
+                                or (contact.geom2 == self.obstacle_geom_id and contact.geom1 == self.chassis_geom_id)):
+                            chassis_collision = True
                         if ((contact.geom1 == self.tracked_barrier and contact.geom2 in self.robot_collision_geoms)
                                 or (contact.geom2 == self.tracked_barrier and contact.geom1 in self.robot_collision_geoms)):
                             self.barrier_contact = True
-                            break
             if recovering:
                 self.recovery_elapsed += self.frame_skip * self.model.opt.timestep
             self.last_foot_contacts = gait.foot_contact_flags(
@@ -334,11 +339,6 @@ class MidoriClimbSkillEnv(MidoriGoalNavigationEnv):
         success = len(crossed_now) == len(self.foot_geom_ids) and not fallen
         terminated = bool(success or fallen or out_of_bounds)
         truncated = self.step_count >= self.max_episode_steps and not terminated
-        chassis_collision = any(
-            {self.data.contact[i].geom1, self.data.contact[i].geom2}
-            == {self.chassis_geom_id, self.obstacle_geom_id}
-            for i in range(self.data.ncon)
-        )
         reward = 18.0 * progress + 0.75 * len(newly_crossed) - 0.02 - (0.1 if chassis_collision else 0.0)
         if success:
             reward += 25.0
@@ -358,6 +358,7 @@ class MidoriClimbSkillEnv(MidoriGoalNavigationEnv):
             "foot_clearance_m": self.current_clearance,
             "feet_past_obstacle": len(crossed_now),
             "rear_foot_recovery": recovering,
+            "recovery_crawl": recovery_crawl,
             "recovery_leg": self.recovery_leg if recovering else None,
             "recovery_count": self.recovery_count,
             "command": command,

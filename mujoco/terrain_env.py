@@ -12,13 +12,15 @@ from goal_navigation_env import DEFAULT_MODEL_PATH
 from refinement_envs import RefinedClimbEnv
 
 
-VERSION = "obstacle_course_steering_v2"
+VERSION = "obstacle_course_steering_v3"
 FRONT_STALL_STEPS = 30  # Six seconds at the course policy's 5 Hz decision rate.
 FRONT_CRAWL_STEPS = 12  # Two full gait cycles with the existing recovery stride.
 FRONT_ATTEMPTS_PER_BARRIER = 3
 
 
 class MidoriTerrainEnv(RefinedClimbEnv):
+    reward_version = VERSION
+
     def __init__(self, max_obstacle_height_m=0.04, render_mode=None, course=False, front_recovery=False):
         self.course = course
         self.front_recovery = front_recovery
@@ -54,6 +56,7 @@ class MidoriTerrainEnv(RefinedClimbEnv):
         self.total_recoveries = 0
         self.segment_start = 0
         self.course_command = "forward"
+        self.episode_finished = False
         if self.course:
             self.action_space = spaces.Discrete(12)
 
@@ -147,6 +150,7 @@ class MidoriTerrainEnv(RefinedClimbEnv):
         self.total_recoveries = 0
         self.front_recoveries = 0
         self.course_command = "forward"
+        self.episode_finished = False
         self._activate(0)
         return self._observation(), {"reward_version": VERSION, "layout": self.layout,
                                     "friction_scale": self.friction_scale, "obstacles": count}
@@ -180,6 +184,8 @@ class MidoriTerrainEnv(RefinedClimbEnv):
         return self.front_crawl
 
     def step(self, action):
+        if self.episode_finished:
+            raise RuntimeError("Reset the course before stepping a completed episode")
         if isinstance(action, bool) or not self.action_space.contains(action):
             raise ValueError("Unknown terrain action")
         action = int(action)
@@ -216,4 +222,5 @@ class MidoriTerrainEnv(RefinedClimbEnv):
                     front_recoveries=self.front_recoveries, front_recovery=front_crawl,
                     total_recoveries=self.total_recoveries + (0 if success else self.recovery_count),
                     reward_version=VERSION)
+        self.episode_finished = bool(terminated or truncated)
         return obs, reward, terminated, truncated, info

@@ -36,6 +36,7 @@ FEATURE_COUNT = 54
 VEL_COUNT = 18
 DT = 0.02
 GRAVITY = 9.81
+LOSS_VERSION = "aligned_objective_v2"
 
 
 def quat_inverse_rotate(q, v):
@@ -77,6 +78,20 @@ def read_episode(csv_path: Path, metadata=None):
     rows.sort(key=lambda r: int(r['step_index']))
     if any(int(b['step_index']) != int(a['step_index']) + 1 for a, b in zip(rows, rows[1:])):
         raise ValueError(f"Missing or duplicate steps in {csv_path}")
+    timing_source = 'nominal_50hz'
+    intervals = np.full(max(0, len(rows) - 1), DT, dtype=np.float32)
+    if rows:
+        for field in ('sim_time_s', 'episode_time_s'):
+            if field in rows[0]:
+                timestamps = np.array([float(row[field]) for row in rows], dtype=np.float64)
+                intervals = np.diff(timestamps)
+                # The recorder targets 50 Hz on a 2 ms physics clock. One
+                # physics tick of jitter is expected; missing samples are not.
+                if not np.isfinite(timestamps).all() or np.any(np.abs(intervals - DT) > 0.0020001):
+                    raise ValueError(f"Non-contiguous 50 Hz timestamps in {csv_path}")
+                intervals = intervals.astype(np.float32)
+                timing_source = field
+                break
     xs, ys, vs, contacts, zvel, target_valid = [], [], [], [], [], []
     for r in rows:
         command = str(r['movement_mode']).lower()
@@ -101,6 +116,8 @@ def read_episode(csv_path: Path, metadata=None):
                          float(r['root_vx_mps']), float(r['root_vy_mps']), float(r['root_vz_mps']),
                          float(r['root_wx_radps']), float(r['root_wy_radps']), float(r['root_wz_radps'])], dtype=np.float32)
         contact = np.array([float(r[f'foot_{leg}_contact']) for leg in LEGS], dtype=np.float32)
+        if not np.isin(contact, (0.0, 1.0)).all():
+            raise ValueError(f"Invalid foot contact flags in {csv_path}")
         xs.append(np.concatenate([command_onehot, actual_norm, joint_vel / 360.0, body,
                                   np.asarray(feet, dtype=np.float32), contact]))
         target = np.array([float(r[f'target_{j}_deg']) for j in JOINTS], dtype=np.float32)
@@ -120,7 +137,8 @@ def read_episode(csv_path: Path, metadata=None):
     x, y, v = map(lambda a: np.asarray(a, dtype=np.float32), (xs, ys, vs))
     return {'x': x, 'y': y, 'target_label_valid': np.asarray(target_valid, dtype=bool),
             'v': v, 'contact': np.asarray(contacts, dtype=np.float32),
-            'zvel': np.asarray(zvel, dtype=np.float32)}
+            'zvel': np.asarray(zvel, dtype=np.float32), 'dt': intervals,
+            'timing_source': timing_source}
 
 
 def split_episodes(episodes, seed=41):
@@ -221,24 +239,32 @@ class WindowDataset(Dataset):
                 torch.from_numpy(self.velocities[ep_i][t+1]),
                 torch.from_numpy(self.velocities[ep_i][t]),
                 torch.from_numpy(self.contacts[ep_i][t]),
-                torch.tensor(self.zvels[ep_i][t], dtype=torch.float32))
+                torch.tensor(self.intervals[ep_i][t], dtype=torch.float32))
 
 
 def attach_labels(dataset, episodes):
     dataset.targets = [e['y'] for e in episodes]
     dataset.velocities = [e['v'] for e in episodes]
     dataset.contacts = [e['contact'] for e in episodes]
-    dataset.zvels = [e['zvel'] for e in episodes]
+    dataset.intervals = [e.get('dt', np.full(len(e['x']) - 1, DT, dtype=np.float32)) for e in episodes]
     return dataset
 
 
-def physics_loss(vnext_pred, force_pred, vnow, contact, znow, body_mass):
-
-
+def physics_loss(vnext_pred, force_pred, vnow, contact, dt, body_mass):
     supported_force = (force_pred * contact).sum(dim=1)
-    az_pred = (vnext_pred[:, 2] - vnow[:, 2]) / DT
+    az_pred = (vnext_pred[:, 2] - vnow[:, 2]) / dt
     residual = (az_pred - (supported_force / body_mass - GRAVITY)) / GRAVITY
     return torch.mean(residual.square())
+
+
+def behavior_cloning_loss(outputs, target, previous_target, next_velocity, velocity, contacts, dt, mass):
+    """Use the same composite loss for optimization and validation."""
+    action, predicted_velocity, predicted_force, action_delta = outputs
+    imitation = nn.functional.smooth_l1_loss(action, target)
+    dynamics = nn.functional.smooth_l1_loss(predicted_velocity, next_velocity, beta=0.5)
+    physics = physics_loss(predicted_velocity, predicted_force, velocity, contacts, dt, mass)
+    smoothness = nn.functional.smooth_l1_loss(action_delta, target - previous_target)
+    return imitation + 0.20 * dynamics + 0.10 * physics + 0.005 * smoothness
 
 
 def main():
@@ -252,6 +278,8 @@ def main():
     args = ap.parse_args()
     if min(args.epochs, args.batch_size) < 1 or not math.isfinite(args.mass_kg) or args.mass_kg <= 0:
         ap.error("Provide positive epochs, batch size and a finite positive robot mass")
+    if any((args.output / filename).exists() for filename in ('best_policy_10m.pt', 'training_summary_10m.json')):
+        ap.error("Choose a new output folder to preserve the existing training run")
     seed = 41
     random.seed(seed); np.random.seed(seed); torch.manual_seed(seed)
     gpu_count = torch.cuda.device_count() if torch.cuda.is_available() else 0
@@ -350,38 +378,31 @@ def main():
     best, stale, history = float('inf'), 0, []
     started = time.time()
     for epoch in range(1, args.epochs + 1):
-        model.train(); epoch_losses = []
-        for xb, yb, yprev, vnext, vnow, contact, znow in train_loader:
+        model.train(); epoch_loss = 0.0
+        for xb, yb, yprev, vnext, vnow, contact, dt in train_loader:
             xb, yb, yprev = xb.to(device), yb.to(device), yprev.to(device)
             vnext, vnow = vnext.to(device), vnow.to(device)
-            contact, znow = contact.to(device), znow.to(device)
+            contact, dt = contact.to(device), dt.to(device)
             optimizer.zero_grad(set_to_none=True)
 
             xb = xb.clone()
             xb[:, :, 5:50] += 0.01 * torch.randn_like(xb[:, :, 5:50])
             with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=device.type == 'cuda'):
-                action, pred_v, pred_force, action_delta = model(xb)
-                loss_bc = nn.functional.smooth_l1_loss(action, yb)
-                loss_dyn = nn.functional.smooth_l1_loss(pred_v, vnext, beta=0.5)
-                loss_phys = physics_loss(pred_v, pred_force, vnow, contact, znow, args.mass_kg)
-
-                loss_smooth = nn.functional.smooth_l1_loss(action_delta, yb - yprev)
-                loss = loss_bc + .20 * loss_dyn + .10 * loss_phys + .005 * loss_smooth
+                loss = behavior_cloning_loss(model(xb), yb, yprev, vnext, vnow, contact, dt, args.mass_kg)
             scaler.scale(loss).backward(); scaler.unscale_(optimizer)
             nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            scaler.step(optimizer); scaler.update(); epoch_losses.append(float(loss.detach()))
+            scaler.step(optimizer); scaler.update()
+            epoch_loss += float(loss.detach()) * len(xb)
         model.eval(); validation_loss = 0.0
         with torch.no_grad():
-            for xb, yb, yprev, vnext, vnow, contact, znow in val_loader:
-                xb, yb = xb.to(device), yb.to(device)
+            for xb, yb, yprev, vnext, vnow, contact, dt in val_loader:
+                xb, yb, yprev = xb.to(device), yb.to(device), yprev.to(device)
                 vnext, vnow, contact = vnext.to(device), vnow.to(device), contact.to(device)
-                action, pred_v, pred_force, action_delta = model(xb)
-                batch_loss = (nn.functional.smooth_l1_loss(action, yb) +
-                              .20*nn.functional.smooth_l1_loss(pred_v, vnext) +
-                              .10*physics_loss(pred_v, pred_force, vnow, contact, znow.to(device), args.mass_kg))
+                batch_loss = behavior_cloning_loss(model(xb), yb, yprev, vnext, vnow,
+                                                   contact, dt.to(device), args.mass_kg)
                 validation_loss += float(batch_loss.item()) * len(xb)
         val = validation_loss / len(val_loader.dataset)
-        tr = float(np.mean(epoch_losses))
+        tr = epoch_loss / len(train_loader.dataset)
         if not math.isfinite(val) or not math.isfinite(tr):
             raise RuntimeError(f"Non-finite loss at epoch {epoch}")
         history.append({'epoch': epoch, 'train_loss': tr, 'val_loss': val})
@@ -397,7 +418,8 @@ def main():
                         'body_mass_kg': args.mass_kg, 'physics': 'vertical_newton_contact_residual',
                         'training_parallel_backend': parallel_backend,
                         'training_gpu_count': gpu_count,
-                        'episode_split': split_ids, 'feature_count': FEATURE_COUNT}, output/'best_policy_10m.pt')
+                        'episode_split': split_ids, 'feature_count': FEATURE_COUNT,
+                        'loss_version': LOSS_VERSION}, output/'best_policy_10m.pt')
         else:
             stale += 1
             if stale >= 10:
@@ -412,7 +434,10 @@ def main():
             pred, _, _, _ = model(xb)
             scale = torch.as_tensor((ANGLE_LIMITS_DEG[:,1]-ANGLE_LIMITS_DEG[:,0])/2, device=device)
             maes.extend(((pred-yb).abs()*scale).mean(dim=1).cpu().tolist())
+    timing_sources = {source: sum(ep['timing_source'] == source for ep in episodes)
+                      for source in ('sim_time_s', 'episode_time_s', 'nominal_50hz')}
     summary = {'dataset_audit': audit, 'episode_split': split_ids, 'episodes_total_success': len(episodes),
+               'loss_version': LOSS_VERSION, 'timing_sources': timing_sources,
                'episodes_train':len(train_eps),'episodes_validation':len(val_eps),'episodes_test':len(test_eps),
                'parameter_count':params,'body_mass_kg':args.mass_kg,'physics_residual':'m*az = sum(contact Fz) - m*g',
                'device':str(device),'gpu_count':gpu_count,'gpu_names':gpu_names,

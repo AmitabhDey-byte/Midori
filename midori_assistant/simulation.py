@@ -173,13 +173,15 @@ class Simulation:
             info["is_success"] = False
         elif intent == "wave" and env is self.env:
             done = bool(info["is_fallen"] or info["out_of_bounds"])
+            info["is_success"] = False
             self.settle_steps -= 1
             if self.settle_steps == 0 and not done:
                 self.wave.begin_wave()
                 self.observation = self.wave._observation()
         elif intent in RL_COMMANDS:
-            done = bool(info["is_fallen"] or info["out_of_bounds"] or env.step_count >= 15)
-            info["is_success"] = not (info["is_fallen"] or info["out_of_bounds"])
+            failed = bool(info["is_fallen"] or info["out_of_bounds"])
+            done = failed or env.step_count >= 15
+            info["is_success"] = done and not failed
         info["elapsed_seconds"] = round(float(env.data.time) - self.started_at, 3)
         if done:
             self.requires_reset = intent == "cross" or bool(info["is_fallen"] or info.get("out_of_bounds"))

@@ -113,6 +113,18 @@ class SimulationTests(unittest.TestCase):
         self.assertIsNone(sim.active)
         self.assertEqual(sim.env.data.time, clock)
 
+    def test_command_progress_is_not_reported_as_finished_success(self):
+        sim = self.make_sim()
+        sim.start("forward")
+        _, _, done, info = sim.step()
+        self.assertFalse(done or info["is_success"])
+        while sim.active:
+            _, _, done, info = sim.step()
+        self.assertTrue(done and info["is_success"])
+        sim.start("wave")
+        _, _, done, info = sim.step()
+        self.assertFalse(done or info["is_success"])
+
     def test_invalid_actions_and_states_halt_until_reset(self):
         sim = self.make_sim()
         sim.models["navigation"] = Mock()
